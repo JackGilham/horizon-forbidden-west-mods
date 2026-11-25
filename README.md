@@ -6,7 +6,7 @@ Version 1.1.0 supports the original Steam 1.5.80.0 game executable. It requires 
 
 ## Build
 
-From the repository root, run this command with Python 3 and [Zig 0.14.1](https://ziglang.org/download/#release-0.14.1).
+From the repository root, run this command with Python 3 and [Zig 0.14.1 for Windows x64](https://ziglang.org/download/0.14.1/zig-x86_64-windows-0.14.1.zip).
 
 ```powershell
 python native/package.py "C:\path\to\zig.exe"
