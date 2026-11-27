@@ -1,0 +1,51 @@
+Nexus upload fields
+
+Mod name: Smart Stash Restock
+Main file: Smart Stash Restock
+Version: 1.0.0
+Category: Miscellaneous
+Tags: Gameplay, Quality of Life
+Requirement: Native Loader by ewanhowell5195 — https://www.nexusmods.com/horizonforbiddenwest/mods/223
+Disclosures for the supplied code and page description: AI-Generated Content and AI Media
+
+Short description
+
+Save your preferred potion mix at a stash. Restock All refills each potion up to the quantity you chose, using your stash stock and available pouch space.
+
+Main description (BBCode)
+
+[b]Smart Stash Restock[/b]
+
+If you like to carry two health potions and one cleanse potion, you can teach the stash that mix once. After a fight, [b]Restock All[/b] takes just the potions needed to bring you back to those counts. Other resources restock as usual.
+
+[b]How to use it[/b]
+
+1. At a stash, arrange the potions in Aloy's pouch the way you want them.
+2. Hold [b]Shift[/b] while activating [b]Restock All[/b]. This saves your current potion types and quantities. Your pouch and stash counts stay the same.
+3. Release Shift. Next time you use [b]Restock All[/b], the game draws from your stash up to the saved targets and your available pouch space.
+
+To replace the mix, arrange your pouch again and repeat step 2. You can also save an empty pouch to skip potions during restock. Store any surplus potions manually. Individual transfers and category restocks work as usual.
+
+[b]Requirements and installation[/b]
+
+Horizon Forbidden West Complete Edition for Windows, Steam build 1.5.80.0, and [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url]. Install the loader once, placing winmm.dll next to HorizonForbiddenWest.exe.
+
+With the game closed, install the main file in Vortex, enable Smart Stash Restock and choose Deploy Mods. If upgrading, replace the previous version. Start the game normally.
+
+For a manual installation, copy the plugins folder from the ZIP into the folder containing HorizonForbiddenWest.exe. The installed file is plugins\SmartStashRestock.dll.
+
+[b]Settings and removal[/b]
+
+Your mix is shared across saves for the same Windows user and survives game restarts. Existing mixes from 0.1.0 carry over. To reset your preference, close the game and delete %LOCALAPPDATA%\HFW-SmartStashRestock.mix.
+
+To uninstall, close the game. Disable or remove Smart Stash Restock in Vortex and deploy, or remove plugins\SmartStashRestock.dll if you installed it manually.
+
+[b]Credits[/b]
+
+I tested the potion restock behaviour in game. OpenAI Codex generated the plug-in code and documentation.
+[url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] by ewanhowell5195.
+[url=https://github.com/TsudaKageyu/minhook/tree/v1.3.4]MinHook[/url] by Tsuda Kageyu, including Hacker Disassembler Engine by Vyacheslav Patkov. The archive includes their license notices.
+
+Changelog for 1.0.0
+
+First public release. Hold Shift while using Restock All to remember your current potion mix. Use Restock All normally to top up from stash. Existing 0.1.0 mixes carry over.

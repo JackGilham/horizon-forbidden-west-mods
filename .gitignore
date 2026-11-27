@@ -1,0 +1,13 @@
+/.check-mod-discovery/
+/repos/
+/mods/release/
+/mods/playtest/
+/nexus/media/
+__pycache__/
+*.dll
+*.exe
+*.obj
+*.o
+*.pdb
+*.zip
+*.local.ini

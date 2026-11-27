@@ -1,0 +1,42 @@
+Nexus upload fields
+
+Mod name: Climbing Assist
+Main file: Climbing Assist
+Version: 1.0.0
+Category: Gameplay
+Requirement: Native Loader by ewanhowell5195
+https://www.nexusmods.com/horizonforbiddenwest/mods/223
+
+Short description
+
+Give Aloy a little more sideways reach on short upward rock climbs. Adjust how much the camera influences her choice of grip and how quickly she can change targets.
+
+Main description (BBCode)
+
+[b]Climbing Assist[/b]
+
+When climbing straight up a rock face, a grip slightly off to one side can make you shuffle across before Aloy will reach for it. Climbing Assist widens the sideways allowance for two short upward moves that start with her feet braced. It also reduces how much the camera angle influences her choice of rock grip and how long she holds on to her previous reach target.
+
+[b]Settings[/b]
+
+Edit [b]plugins\ClimbingAssist.ini[/b] and restart Horizon. In Vortex, edit the copy in the mod's staging folder and deploy. Each setting can be changed independently.
+
+[b]UpwardSidewaysMetres[/b] defaults to 0.40 m. The original allowance is 0.30 m.
+[b]CameraScoreMultiplier[/b] defaults to 0.75. Set it to 1.00 for the original camera weighting.
+[b]TargetHoldSeconds[/b] defaults to 0.15 seconds. The original duration is 0.30 seconds.
+
+[b]Installation[/b]
+
+For Horizon Forbidden West Complete Edition on Steam, build 1.5.80.0. Install [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] once. With Horizon closed, install the ZIP in Vortex, enable Climbing Assist and deploy. If upgrading from 0.1.0, replace the previous version and reapply any custom settings. Manual users can copy the plugins folder into the folder containing HorizonForbiddenWest.exe.
+
+[b]Removal[/b]
+
+Close the game, disable the mod in Vortex and deploy. For a manual install, remove plugins\ClimbingAssist.dll and plugins\ClimbingAssist.ini.
+
+[b]Credits[/b]
+
+Native Loader by ewanhowell5195. MinHook by Tsuda Kageyu, including Hacker Disassembler Engine by Vyacheslav Patkov. The license notices are included. OpenAI Codex generated the plug-in code and documentation.
+
+Changelog for 1.0.0
+
+First public release. Includes the three configurable climbing adjustments from the tested 0.1.0 build.

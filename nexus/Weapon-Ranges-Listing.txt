@@ -1,0 +1,62 @@
+Nexus upload fields
+
+Mod name: Weapon Ranges
+Main file: Weapon Ranges
+Version: 2.0.1
+Category: Miscellaneous
+Tags: Gameplay, Quality of Life
+Requirement: Native Loader by ewanhowell5195
+https://www.nexusmods.com/horizonforbiddenwest/mods/223
+Disclosures for the supplied code and description: AI-Generated Content and AI Media
+
+Short description
+
+See the selected ammo's maximum travel distance in the weapon wheel. Set ranges by weapon family or individual ammo, or keep the game's own distances.
+
+Main description (BBCode)
+
+[b]Weapon Ranges[/b]
+
+Open the weapon wheel and highlight an ammo type to see its projectile travel cap beside the ammo name, in the game's font. Forgefall's Plasma Precision Arrows show 90 m at stock. Switch to Advanced Plasma Precision Arrows and the label reads 60 m.
+
+[b]Supported ammo[/b]
+
+Hunter, Warrior and Sharpshot arrows, Boltblaster bolts, Shredders, Canister Ropecaster harpoons, Specter Gauntlet ammo, Gauntlet Run arrows and Toy Bow arrows. Eight techniques, including Braced Shot and the Specter Designator, have independent caps in [b]Techniques[/b]. They keep their stock distances until individually configured. The wheel shows the currently highlighted ammo's normal projectile. Other mechanics such as rope length, blast radius, projectile lifetime and aiming still affect gameplay.
+
+Five heavy pickups also have range settings. The Tremortusk Shock Cannon and Plasma Spine Launcher fire up to 60 m at stock, the Slitherfang Coil Blaster and Tremortusk Plasma Cannon reach 70 m, and the Dreadwing Bomb Launcher reaches 80 m. You can configure them together or individually under HeavyWeapons. These carried weapons have no weapon-wheel slot.
+
+[b]Installation[/b]
+
+Install [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] for Steam build 1.5.80.0. Close Horizon, install Weapon Ranges in Vortex, enable it and deploy. For a manual install, copy the plugins folder from the ZIP into the game folder.
+
+[b]Upgrading from Sharpshot Range[/b]
+
+Disable the old mod in Vortex before deploying Weapon Ranges. Both versions use the same DLL filename for compatibility with Extended Focus. To carry over your old range, enter it as SharpshotBow in the personal file below.
+
+[b]Configuration[/b]
+
+Every range starts at its game value. The supplied plugins\WeaponRanges.ini lists individual ammo names and stock distances. Create plugins\WeaponRanges.local.ini in the game folder to keep personal settings across updates. Restart the game after editing.
+
+[code][Families]
+SharpshotBow=120
+
+[SharpshotBow]
+AdvancedPlasmaPrecisionArrows=105.5[/code]
+
+This example sets all Sharpshot ammo to 120 m except Advanced Plasma Precision Arrows, which travel 105.5 m. Use Stock for an ammo's original cap or Inherit to follow the family.
+
+[b]Removal[/b]
+
+Disable the mod and deploy in Vortex. Manual users can remove plugins\SharpshotRange.dll and plugins\WeaponRanges.ini. Keep WeaponRanges.local.ini to reuse your settings.
+
+[b]Credits[/b]
+
+Native Loader by ewanhowell5195. MinHook license included. OpenAI Codex generated the plug-in code and documentation.
+
+Changelog for 2.0.1
+
+Added family and individual range settings for five pickup heavy weapons. All five default to their own stock caps.
+
+Changelog for 2.0.0
+
+Renamed Sharpshot Range to Weapon Ranges. Added family and individual ammo settings, a personal configuration file, and the native weapon-wheel distance readout. New installations use the game's original ranges.

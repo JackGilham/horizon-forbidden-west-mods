@@ -1,0 +1,63 @@
+Nexus upload fields
+
+Mod name: Upgrade Shopping List
+Main file: Upgrade Shopping List
+File category: Main files
+Version: 1.2.1
+Category: Miscellaneous
+Tags: Gameplay, Quality of Life
+Requirement: Native Loader by ewanhowell5195 — https://www.nexusmods.com/horizonforbiddenwest/mods/223
+Disclosures for the supplied code and page description: AI-Generated Content and AI Media
+
+Short description
+
+See what you still need for your weapon, outfit and pouch upgrade jobs. Sort animal parts, machine parts and other materials by name or by how many more you need across your inventory and stash.
+
+Main description (BBCode)
+
+[b]Upgrade Shopping List[/b]
+
+Need the same animal bone for two pouch upgrades? Create a job for each one at the workbench and press [b]F8[/b]. The panel adds up the bones both upgrades need and subtracts the ones you already own, including any in your stash. If the jobs need six bones between them and you own four, you’ll see [b]Need 2[/b].
+
+[b]How to use it[/b]
+
+1. At a workbench, select a weapon, outfit or pouch upgrade and choose [b]Create Job[/b]. Do this for each upgrade you want to track. Existing upgrade jobs appear automatically.
+2. During play, press [b]F8[/b] to show or hide the panel in the upper right. An amber [b]Need[/b] count shows how many more to collect. [b]Ready[/b] means you have enough across your inventory and stash for all the listed upgrades.
+3. Materials appear under [b]Animal[/b], [b]Machine[/b] and [b]Misc[/b], with the largest shortage first in each group. Press [b]F10[/b] to cycle through Least needed, Name A–Z, Name Z–A, and back to Most needed. Ready counts as zero when sorting by shortage. The footer shows the current order. Each change opens page 1.
+4. Press [b]F9[/b] to turn the page when there are more than nine materials. The list updates when you pick up or spend materials, craft an upgrade or abandon its job.
+
+The panel includes animal parts even when you own none. If a recipe has a requirement the panel cannot display, it shows [b]Partial list[/b].
+
+[b]Requirements and installation[/b]
+
+Horizon Forbidden West Complete Edition for Windows, Steam build 1.5.80.0. Use borderless or windowed mode for the HUD. Install [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] once, with winmm.dll beside HorizonForbiddenWest.exe.
+
+[b]Vortex[/b] — Close the game, install the main file, enable Upgrade Shopping List and choose Deploy Mods. If upgrading from a playtest, replace the previous version.
+
+[b]Manual[/b] — With the game closed, copy the plugins folder from the ZIP into the folder containing HorizonForbiddenWest.exe. The installed file is plugins\UpgradeShoppingList.dll.
+
+[b]Uninstall[/b]
+
+Close the game, disable or remove Upgrade Shopping List in Vortex and deploy. For a manual installation, delete plugins\UpgradeShoppingList.dll. Your workbench jobs stay in your save.
+
+[b]Credits[/b]
+
+OpenAI Codex generated the plug-in code and documentation. The heading uses the SST Condensed font from the player's installation of Horizon Forbidden West when available.
+[url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] by ewanhowell5195.
+[url=https://github.com/TsudaKageyu/minhook/tree/v1.3.4]MinHook[/url] by Tsuda Kageyu, including Hacker Disassembler Engine by Vyacheslav Patkov. License notices are included in the archive.
+
+Changelog for 1.2.1
+
+The panel now reuses its display surface when you press F8 to reduce the hitch when opening and closing the list.
+
+Changelog for 1.2.0
+
+F10 now also sorts material names from A to Z or Z to A within the Animal, Machine and Misc groups.
+
+Changelog for 1.1.0
+
+Grouped materials by source. F10 switches between the largest and smallest shortages within each group.
+
+Changelog for 1.0.0
+
+First public release. Track shared materials across active weapon, outfit and pouch upgrade jobs in a quest-style HUD. Includes inventory and stash counts, animal parts and multi-page lists.

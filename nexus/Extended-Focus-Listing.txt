@@ -1,0 +1,78 @@
+Nexus upload fields
+
+Mod name: Extended Focus
+Main file: Extended Focus
+File category: Main files
+Version: 1.3.3
+Category: Miscellaneous
+Tags: Gameplay, Quality of Life
+Requirement: Native Loader by ewanhowell5195 — https://www.nexusmods.com/horizonforbiddenwest/mods/223
+Disclosures for the supplied code and description: AI-Generated Content and AI Media
+
+Short description
+
+Tap Focus to light up the parts listed in a full machine scan and spot living wildlife. Adjust the highlight duration and tag machines or their patrol paths from up to 125 metres.
+
+Main description (BBCode)
+
+[b]Extended Focus[/b]
+
+Spot a machine across a clearing and mark its patrol path before moving in. Extended Focus raises the default tag range from [b]86 to 125 metres[/b] and the tagged patrol path range from [b]100 to 125 metres[/b]. Use your usual Focus controls to scan and tag.
+
+A quick pulse on land now covers [b]126 metres in 0.6 seconds[/b], up from 87 metres. The tag fade threshold is 126 metres. Underwater, the pulse covers its usual 250 metres in 3 seconds. The new default tag range applies on land and underwater. Targets with individual range or visibility settings still follow their own rules.
+
+[b]Quick ping[/b]
+
+Tap Focus near a machine or a living animal. The pulse lights up the parts available in that machine's full Focus scan, including horns, weapons, canisters and weak points. A living animal lights up across its body if it is close enough to render. Ping again to refresh the highlight.
+
+Highlights last five seconds of gameplay by default. To change this, edit [b]HighlightSeconds[/b] in plugins\ExtendedFocus.ini with the game closed. For example, use HighlightSeconds=8 for eight seconds.
+
+[b]Target distance and configuration[/b]
+
+Aim at a highlighted target in full Focus to see its distance from Aloy inside the lower half of the reticle. The readout is intended for borderless or windowed play.
+
+With the game closed, open plugins\ExtendedFocus.ini. Set LandRangeMetres and LandTravelSeconds for land pings (126 metres in 0.6 seconds by default), or UnderwaterRangeMetres and UnderwaterTravelSeconds for underwater pings (250 metres in 3 seconds). TagRangeMetres and PatrolPathRangeMetres each default to 125. TagFadeDistanceMetres defaults to 126. Set it above your tag range to see tags throughout that range.
+
+[b]Requirements and installation[/b]
+
+Horizon Forbidden West Complete Edition for Windows, Steam build 1.5.80.0. Install [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] once, with winmm.dll beside HorizonForbiddenWest.exe.
+
+[b]Vortex[/b] — Close the game, install the main file, enable Extended Focus and choose Deploy Mods. If upgrading, replace the previous version.
+
+[b]Manual[/b] — Copy the plugins folder from the ZIP into the folder containing HorizonForbiddenWest.exe. Both ExtendedFocus.dll and ExtendedFocus.ini belong in plugins.
+
+[b]Uninstall[/b]
+
+Close the game, disable or remove Extended Focus in Vortex, and deploy. For a manual install, remove ExtendedFocus.dll and ExtendedFocus.ini from plugins.
+
+[b]Credits[/b]
+
+OpenAI Codex generated the plug-in code and documentation. [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] by ewanhowell5195.
+
+Changelog for 1.3.3
+
+Moved the rangefinder inside the lower half of the Focus reticle. The digits clear at a constant overlay opacity when the reticle leaves a target, to address a camera hitch seen in borderless mode. To turn off the distance display independently of pings and tagging, set Enabled=0 in the [Rangefinder] section of ExtendedFocus.ini and restart the game.
+
+Changelog for 1.3.2
+
+Restyled the rangefinder with the game's condensed font and violet Focus marks. It now reuses one overlay throughout full Focus to reduce camera hitching when sweeping across machines. Moving directly from one target to another updates the distance on the next Focus selection update.
+
+Changelog for 1.3.1
+
+Fixed a missing distance readout when the full Focus reticle selected a live machine.
+
+Changelog for 1.3.0
+
+Added a full-Focus target distance readout and seven adjustable pulse, tagging and patrol-path settings.
+
+Changelog for 1.2.0
+
+Quick pings now highlight all components listed by a full machine scan.
+
+Changelog for 1.1.0
+
+Added temporary quick-ping highlights for machine weak points and living wildlife. Added HighlightSeconds to configure the duration.
+
+Changelog for 1.0.0
+
+First public release. Extends the land pulse, default tagging range and tagged patrol path range.

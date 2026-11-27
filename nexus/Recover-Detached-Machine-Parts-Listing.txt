@@ -1,0 +1,53 @@
+Nexus upload fields
+
+Mod name: Recover Detached Machine Parts
+Main file: Recover Detached Machine Parts
+Version: 1.1.0
+Category: Miscellaneous
+Tags: Gameplay, Quality of Life
+Requirement: Native Loader by ewanhowell5195 — https://www.nexusmods.com/horizonforbiddenwest/mods/223
+Disclosures for the supplied code and page description: AI-Generated Content and AI Media
+
+Short description
+
+Use Take All at a machine carcass to bring detached parts within a configurable radius (default 75 metres) to Aloy's feet. Pick up loose resources and search cargo pods for their original contents.
+
+Main description (BBCode)
+
+[b]Recover Detached Machine Parts[/b]
+
+Shoot off a component, finish the fight, and use [b]Take All[/b] at a dead machine. Loose collectible parts within the configured range of that carcass appear beside Aloy, including parts from other machines in the same fight.
+
+Use [b]Pick Up[/b] to collect a resource such as a Charger horn. A cargo pod keeps its own [b]Search[/b] prompt and inventory. Only parts that are still present in the loaded world can be recovered.
+
+[b]Recovery range[/b]
+
+With the game closed, edit RangeMetres in plugins\RecoverDetachedMachineParts.ini. The default is 75 metres from the carcass. For example, set RangeMetres=100 for a 100-metre radius.
+
+[b]Requirements[/b]
+
+Horizon Forbidden West Complete Edition on Windows, Steam build 1.5.80.0, and [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url]. Install the loader once, with winmm.dll beside HorizonForbiddenWest.exe.
+
+[b]Installation[/b]
+
+With the game closed, install the main file in Vortex, enable Recover Detached Machine Parts, then choose Deploy Mods. If you already have an earlier version of this mod, replace it when installing.
+
+For a manual installation, open the ZIP and copy its plugins folder into the folder containing HorizonForbiddenWest.exe. Keep the DLL and INI together in plugins. Start the game normally.
+
+[b]Uninstall[/b]
+
+Close the game. Disable or remove the mod in Vortex and deploy. For a manual install, remove RecoverDetachedMachineParts.dll and its INI from plugins. Previously collected items stay in your save.
+
+[b]Credits[/b]
+
+I designed the recovery behaviour and tested it in game. OpenAI Codex generated the plug-in code and documentation.
+[url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] by ewanhowell5195.
+[url=https://github.com/TsudaKageyu/minhook/tree/v1.3.4]MinHook[/url] by Tsuda Kageyu, including Hacker Disassembler Engine by Vyacheslav Patkov. The archive includes their license notices.
+
+Changelog for 1.1.0
+
+Added a configurable recovery radius for loose resources and searchable parts.
+
+Changelog for 1.0.0
+
+First public release. Take All at a dead machine brings eligible loose parts and searchable cargo pods within 75 metres to Aloy.

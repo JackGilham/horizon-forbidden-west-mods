@@ -1,0 +1,40 @@
+Nexus upload fields
+
+Mod name: Untimed Hunting Ground Stripes
+Main file: Untimed Hunting Ground Stripes-1.0.0.zip
+Version: 1.0.0
+Category: Miscellaneous
+Requirement: Native Loader by ewanhowell5195 — https://www.nexusmods.com/horizonforbiddenwest/mods/223
+Disclosures for the supplied code and description: AI-Generated Content and AI Media
+
+Short description
+
+Earn Full Stripes for completing a timed Hunting Grounds trial at any finish time. Complete the trial objectives at your own pace.
+
+Main description (BBCode)
+
+[b]Untimed Hunting Ground Stripes[/b]
+
+Finish a Hunting Grounds trial after the Full Stripes time and the keeper will still award Full Stripes. The game shows your elapsed time and handles the usual trial rewards. You still have to meet the trial objectives.
+
+[b]Requirements[/b]
+
+Horizon Forbidden West Complete Edition on Windows, Steam build 1.5.80.0. Install [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] once, with winmm.dll next to HorizonForbiddenWest.exe.
+
+[b]Installation[/b]
+
+Close the game. Install the main file in Vortex, enable Untimed Hunting Ground Stripes and deploy. If upgrading from the Untimed Hunting Grounds playtest, replace or disable the old entry.
+
+For a manual install, copy the plugins folder from the archive into the folder containing HorizonForbiddenWest.exe. The installed file is plugins\UntimedHuntingGrounds.dll.
+
+[b]Uninstall[/b]
+
+Close the game, disable the mod in Vortex and deploy. For a manual install, remove plugins\UntimedHuntingGrounds.dll. Your save keeps stripes and rewards already earned.
+
+[b]Credits[/b]
+
+[url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] by ewanhowell5195. OpenAI Codex generated the plug-in code and documentation.
+
+Changelog for 1.0.0
+
+First public release.
