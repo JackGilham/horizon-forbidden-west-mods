@@ -64,6 +64,8 @@ struct Override {
 };
 static struct Override overrides[ARRAYSIZE(catalog) + ARRAYSIZE(variants) + ARRAYSIZE(pickups)];
 static size_t override_count;
+static const float stock_range = -1.0f;
+static const float default_multiplier = 1.2f;
 
 void install_wheel_range(BYTE *game);
 
@@ -90,6 +92,19 @@ static float setting(const wchar_t *section, const wchar_t *key, float inherited
     return result;
 }
 
+static float projectile_cap(float choice, float stock, float multiplier)
+{
+    if (choice > 0)
+        return choice;
+    if (choice == stock_range)
+        return stock;
+    double scaled = (double)stock * multiplier;
+    /* The game squares travel distances. An extreme multiplier falls back
+       to the default before the squared distance can overflow. */
+    return scaled < sqrtf(FLT_MAX) && (float)scaled > 0
+        ? (float)scaled : stock * default_multiplier;
+}
+
 static int compare_index(const void *a, const void *b)
 {
     return ((const struct Override *)a)->index - ((const struct Override *)b)->index;
@@ -102,16 +117,16 @@ static void add_override(int index, const uint64_t *id, enum ProjectileClass typ
         overrides[override_count++] = (struct Override){index, id, projectile_vtables[type], stock, metres};
 }
 
-static void prepare_overrides(const float *technique_distances, const float *pickup_distances)
+static void prepare_overrides(const float *technique_ranges, const float *pickup_distances, float multiplier)
 {
     override_count = 0;
     for (size_t i = 0; i < ARRAYSIZE(catalog); ++i)
         add_override(catalog[i].index, catalog[i].projectile, Throwable, catalog[i].stock, distances[i]);
     for (size_t i = 0; i < ARRAYSIZE(variants); ++i) {
-        enum Technique tech = variants[i].technique;
-        if (technique_distances[tech] > 0)
-            add_override(variants[i].index, variants[i].projectile, Throwable, variants[i].stock,
-                         technique_distances[tech]);
+        float stock = variants[i].stock;
+        float choice = technique_ranges[variants[i].technique];
+        add_override(variants[i].index, variants[i].projectile, Throwable, stock,
+                     projectile_cap(choice, stock, multiplier));
     }
     for (size_t i = 0; i < ARRAYSIZE(pickups); ++i)
         add_override(pickups[i].index, pickups[i].projectile, pickups[i].type,
@@ -168,25 +183,24 @@ static void start_game(BYTE *game)
     projectile_vtables[Rocket] = game + 0x1970820;
     ammo_vtable = game + 0x1975208;
     inventory_vtable = game + 0x1962d98;
+    float multiplier = setting(L"Defaults", L"RangeMultiplier", default_multiplier, 1.0f);
     float family_ranges[ARRAYSIZE(families)];
     for (size_t i = 0; i < ARRAYSIZE(families); ++i)
-        family_ranges[i] = setting(L"Families", families[i], 0, 0);
+        family_ranges[i] = setting(L"Families", families[i], 0, stock_range);
     for (size_t i = 0; i < ARRAYSIZE(catalog); ++i) {
         const struct Ammo *ammo = &catalog[i];
-        float family = family_ranges[ammo->family];
-        distances[i] = setting(families[ammo->family], ammo->key,
-                               family > 0 ? family : ammo->stock, ammo->stock);
+        float inherited = projectile_cap(family_ranges[ammo->family], ammo->stock, multiplier);
+        distances[i] = setting(families[ammo->family], ammo->key, inherited, ammo->stock);
     }
-    float technique_distances[ARRAYSIZE(technique_keys)];
+    float technique_ranges[ARRAYSIZE(technique_keys)];
     for (size_t i = 0; i < ARRAYSIZE(technique_keys); ++i)
-        technique_distances[i] = setting(L"Techniques", technique_keys[i], 0, 0);
+        technique_ranges[i] = setting(L"Techniques", technique_keys[i], 0, stock_range);
     float pickup_distances[ARRAYSIZE(pickups)];
     for (size_t i = 0; i < ARRAYSIZE(pickups); ++i) {
-        float family = family_ranges[HeavyWeapons];
-        pickup_distances[i] = setting(families[HeavyWeapons], pickups[i].key,
-                                      family > 0 ? family : pickups[i].stock, pickups[i].stock);
+        float inherited = projectile_cap(family_ranges[HeavyWeapons], pickups[i].stock, multiplier);
+        pickup_distances[i] = setting(families[HeavyWeapons], pickups[i].key, inherited, pickups[i].stock);
     }
-    prepare_overrides(technique_distances, pickup_distances);
+    prepare_overrides(technique_ranges, pickup_distances, multiplier);
     if (subscribe_assets(game, L"ExtendedFocus.dll"))
         install_wheel_range(game);
 }

@@ -1,5 +1,6 @@
 """Exercise both production asset observers in the same offline Windows host."""
 import ctypes as c
+from math import isclose
 import os
 from pathlib import Path
 import struct
@@ -63,13 +64,14 @@ def exercise(folder, order, setting, expected):
     base = c.addressof(game)
     events = (c.c_void_p * 3).from_buffer(game, 0x188a870)
     events[:] = [base + n for n in (0x6ae940, 0x6ae980, 0x42700)]
-    if setting == "120":
+    if setting in ("120", "stock"):
         (folder / "WeaponRanges.ini").write_bytes((ROOT / "SharpshotRange/WeaponRanges.ini").read_bytes())
-        (folder / "WeaponRanges.local.ini").write_text("[Families]\nSharpshotBow=120\n", encoding="ascii")
+        personal = "[Families]\nSharpshotBow=120\n" if setting == "120" else "[Defaults]\nRangeMultiplier=1\n"
+        (folder / "WeaponRanges.local.ini").write_text(personal, encoding="ascii")
     elif setting == "135.5":
         (folder / "WeaponRanges.ini").write_text(
             "[Families]\nHeavyWeapons=100\nSharpshotBow=100\n[HeavyWeapons]\nDreadwingBombLauncher=102\n[SharpshotBow]\nPlasmaPrecisionArrows=88\n"
-            "AdvancedPlasmaPrecisionArrows=72\nTearPrecisionArrows=92\n", encoding="ascii")
+            "AdvancedPlasmaPrecisionArrows=72\nTearPrecisionArrows=92\n[Techniques]\nBracedShot=Stock\n", encoding="ascii")
         (folder / "WeaponRanges.local.ini").write_text(
             "[Families]\nHeavyWeapons=130\nSharpshotBow=135.5\n"
             "[HeavyWeapons]\nDreadwingBombLauncher=Inherit\nPlasmaSpineLauncher=Stock\n"
@@ -78,10 +80,12 @@ def exercise(folder, order, setting, expected):
     elif setting != "missing":
         (folder / "WeaponRanges.ini").write_text("[Families]\nSharpshotBow=" + setting, encoding="ascii")
     customised = setting == "135.5"
+    stock_default = setting == "stock"
+    multiplier = 1 if stock_default else 1.2
     keys = ("LandRangeMetres", "LandTravelSeconds", "UnderwaterRangeMetres", "UnderwaterTravelSeconds",
             "TagRangeMetres", "PatrolPathRangeMetres", "TagFadeDistanceMetres")
     values = (180, 1.25, 320, 2, 145, 137, 155) if customised else (126, 0.6, 250, 3, 125, 125, 126)
-    if setting != "missing":
+    if setting not in ("missing", "stock"):
         config = "[FocusPing]\nHighlightSeconds=" + setting + "\n"
         if customised or setting == "bad":
             inputs = values if customised else ("nan", -2, "1e99", 0, "x", "125xx", "inf")
@@ -90,7 +94,7 @@ def exercise(folder, order, setting, expected):
         (folder / "ExtendedFocus.ini").write_text(config + f"\n[Rangefinder]\nEnabled={enabled}\n", encoding="ascii")
     libs = [c.WinDLL(str(folder / (name + ".dll"))) for name in NAMES]
     libs[1].fixture_seconds.restype = c.c_float
-    assert libs[1].fixture_seconds() == (5 if setting in ("bad", "missing") else float(setting))
+    assert libs[1].fixture_seconds() == (5 if setting in ("bad", "missing", "stock") else float(setting))
     for lib in libs:
         lib.fixture_start.argtypes = [c.c_void_p]
         lib.fixture_start.restype = None
@@ -136,7 +140,7 @@ def exercise(folder, order, setting, expected):
         obj = resource(vtable, uuid)
         struct.pack_into("<f", obj, 0x12c, stock)
         array[index] = c.addressof(obj)
-        pickups.append((obj, custom if customised else stock))
+        pickups.append((obj, custom if customised else stock * multiplier))
     held = []
     for index, uuid in ARROWS.items():
         obj = resource(0x196fbe0, uuid)
@@ -145,14 +149,14 @@ def exercise(folder, order, setting, expected):
         held.append(obj)
     run()
     run()
-    assert struct.unpack_from("<f", braced, 0x12c)[0] == (99.5 if customised else 90)
+    assert isclose(struct.unpack_from("<f", braced, 0x12c)[0], 99.5 if customised else 90 * multiplier, rel_tol=1e-6)
     for obj, cap in pickups:
-        assert struct.unpack_from("<f", obj, 0x12c)[0] == cap
+        assert isclose(struct.unpack_from("<f", obj, 0x12c)[0], cap, rel_tol=1e-6)
     assert sum(lib.fixture_count() for lib in libs) == 2
     overrides = {2: 82.75, 14: 60} if customised else {}
-    assert [struct.unpack_from("<f", o, 0x12c)[0] for o in held] == [
-        overrides.get(index, expected or (60 if index == 14 else 90)) for index in ARROWS
-    ]
+    for index, obj in zip(ARROWS, held, strict=True):
+        cap = overrides.get(index, expected or (60 if index == 14 else 90) * multiplier)
+        assert isclose(struct.unpack_from("<f", obj, 0x12c)[0], cap, rel_tol=1e-6)
     assert struct.unpack_from("<3f", focus, 0x120) == (values[5], values[4], values[6])
     for curve, keys, dist, duration, stock_dist, stock_time, start_slope, end_slope in (
         (land, points, *values[:2], 87, 0.6, 38.93005, 502.2019),
@@ -192,7 +196,7 @@ if __name__ == "__main__":
             build_adapters(sys.argv[1], folder)
             env = dict(os.environ, TEMP=temporary, TMP=temporary)
             for order, value, expected in [("010", "120", "120"), ("101", "135.5", "135.5"),
-                                           ("01", "bad", "0"), ("10", "missing", "0")]:
+                                           ("01", "bad", "0"), ("10", "missing", "0"), ("01", "stock", "0")]:
                 (folder / "WeaponRanges.ini").unlink(missing_ok=True)
                 (folder / "WeaponRanges.local.ini").unlink(missing_ok=True)
                 (folder / "ExtendedFocus.ini").unlink(missing_ok=True)

@@ -2,7 +2,7 @@ Nexus upload fields
 
 Mod name: Weapon Ranges
 Main file: Weapon Ranges
-Version: 2.0.1
+Version: 2.1.0
 Category: Miscellaneous
 Tags: Gameplay, Quality of Life
 Requirement: Native Loader by ewanhowell5195
@@ -11,17 +11,17 @@ Disclosures for the supplied code and description: AI-Generated Content and AI M
 
 Short description
 
-See the selected ammo's maximum travel distance in the weapon wheel. Set ranges by weapon family or individual ammo, or keep the game's own distances.
+See each ammo type's maximum travel distance in the weapon wheel. Supported caps are 20% longer by default and can be configured individually.
 
 Main description (BBCode)
 
 [b]Weapon Ranges[/b]
 
-Open the weapon wheel and highlight an ammo type to see its projectile travel cap beside the ammo name, in the game's font. Forgefall's Plasma Precision Arrows show 90 m at stock. Switch to Advanced Plasma Precision Arrows and the label reads 60 m.
+Open the weapon wheel and highlight an ammo type to see its projectile travel cap beside the ammo name, in the game's font. With the default settings, Forgefall's Plasma Precision Arrows show 108 m and its Advanced Plasma Precision Arrows show 72 m.
 
 [b]Supported ammo[/b]
 
-Hunter, Warrior and Sharpshot arrows, Boltblaster bolts, Shredders, Canister Ropecaster harpoons, Specter Gauntlet ammo, Gauntlet Run arrows and Toy Bow arrows. Eight techniques, including Braced Shot and the Specter Designator, have independent caps in [b]Techniques[/b]. They keep their stock distances until individually configured. The wheel shows the currently highlighted ammo's normal projectile. Other mechanics such as rope length, blast radius, projectile lifetime and aiming still affect gameplay.
+Hunter, Warrior and Sharpshot arrows, Boltblaster bolts, Shredders, Canister Ropecaster harpoons, Specter Gauntlet ammo, Gauntlet Run arrows and Toy Bow arrows. Eight techniques, including Braced Shot and the Specter Designator, have independent caps in [b]Techniques[/b]. They follow the multiplier by default. The wheel shows the currently highlighted ammo's normal projectile. Other mechanics such as rope length, blast radius, projectile lifetime and aiming still affect gameplay.
 
 Five heavy pickups also have range settings. The Tremortusk Shock Cannon and Plasma Spine Launcher fire up to 60 m at stock, the Slitherfang Coil Blaster and Tremortusk Plasma Cannon reach 70 m, and the Dreadwing Bomb Launcher reaches 80 m. You can configure them together or individually under HeavyWeapons. These carried weapons have no weapon-wheel slot.
 
@@ -35,7 +35,7 @@ Disable the old mod in Vortex before deploying Weapon Ranges. Both versions use 
 
 [b]Configuration[/b]
 
-Every range starts at its game value. The supplied plugins\WeaponRanges.ini lists individual ammo names and stock distances. Create plugins\WeaponRanges.local.ini in the game folder to keep personal settings across updates. Restart the game after editing.
+Each supported cap starts at 1.2 times its game value. The supplied plugins\WeaponRanges.ini lists ammo names and stock distances. Create plugins\WeaponRanges.local.ini in the game folder to keep personal settings across updates. Set RangeMultiplier=1 under [Defaults] to restore stock distances for inherited caps. Restart the game after editing.
 
 [code][Families]
 SharpshotBow=120
@@ -52,6 +52,10 @@ Disable the mod and deploy in Vortex. Manual users can remove plugins\SharpshotR
 [b]Credits[/b]
 
 Native Loader by ewanhowell5195. MinHook license included. OpenAI Codex generated the plug-in code and documentation.
+
+Changelog for 2.1.0
+
+Increased all supported projectile caps by 20% by default, including weapon techniques and pickup heavy weapons. Added a configurable global multiplier. Existing personal overrides retain priority.
 
 Changelog for 2.0.1
 

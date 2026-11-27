@@ -22,7 +22,7 @@ MODS = {
 MINHOOK_SHA = "172708123daa0c98d20d3a980b16a50be14af243dc95dee6f79c24193ad010e4"
 RELEASES = {"UntimedHuntingGrounds": "1.0.0", "RecoverDetachedMachineParts": "1.1.0",
             "SmartStashRestock": "1.0.0", "UpgradeShoppingList": "1.2.1",
-            "SharpshotRange": "2.0.1", "ExtendedFocus": "1.3.3", "ShieldwingGlide": "1.1.0",
+            "SharpshotRange": "2.1.0", "ExtendedFocus": "1.3.3", "ShieldwingGlide": "1.1.0",
             "ClimbingAssist": "1.0.0"}
 PLAYTEST_VERSIONS = {"ModSettings": "0.2.2"}
 

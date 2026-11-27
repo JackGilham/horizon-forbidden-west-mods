@@ -70,11 +70,11 @@ static void projectiles(void)
         pickup_ranges[i] = pickups[i].stock;
     for (size_t i = 0; i < ARRAYSIZE(catalog); ++i)
         distances[i] = catalog[i].stock;
-    prepare_overrides(tech_ranges, pickup_ranges);
+    prepare_overrides(tech_ranges, pickup_ranges, 1);
     assert(override_count == 0);
     for (size_t i = 0; i < ARRAYSIZE(catalog); ++i)
         distances[i] = (float)i + 125.5f;
-    prepare_overrides(tech_ranges, pickup_ranges);
+    prepare_overrides(tech_ranges, pickup_ranges, 1);
     assert(override_count == ARRAYSIZE(catalog));
     for (size_t i = 0; i < ARRAYSIZE(catalog); ++i) {
         const struct Ammo *row = &catalog[i];
@@ -119,7 +119,7 @@ static void projectiles(void)
     }
     for (size_t i = 0; i < ARRAYSIZE(technique_keys); ++i)
         tech_ranges[i] = (float)i + 200.25f;
-    prepare_overrides(tech_ranges, pickup_ranges);
+    prepare_overrides(tech_ranges, pickup_ranges, 1);
     assert(override_count == ARRAYSIZE(catalog) + ARRAYSIZE(variants));
     for (size_t i = 0; i < ARRAYSIZE(variants); ++i) {
         BYTE projectile[0x130] = {0};
@@ -139,7 +139,7 @@ static void projectiles(void)
     }
     for (size_t i = 0; i < ARRAYSIZE(pickups); ++i)
         pickup_ranges[i] = (float)i + 150.5f;
-    prepare_overrides(tech_ranges, pickup_ranges);
+    prepare_overrides(tech_ranges, pickup_ranges, 1);
     assert(override_count == ARRAYSIZE(overrides));
     for (size_t i = 0; i < ARRAYSIZE(pickups); ++i) {
         BYTE projectile[0x130] = {0};

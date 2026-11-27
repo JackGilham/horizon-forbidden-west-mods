@@ -37,6 +37,9 @@ def verify(archive_path):
                                     b"SlitherfangCoilBlaster=Inherit", b"PlasmaSpineLauncher=Inherit",
                                     b"DreadwingBombLauncher=Inherit", b"TremortuskPlasmaCannon=Inherit"]
                 assert "plugins/WeaponRanges.local.ini" not in archive.namelist()
+            if title == "Weapon Ranges" and version_tuple >= (2, 1, 0):
+                defaults[title] = [line.replace(b"=Stock", b"=Inherit") for line in defaults[title]]
+                defaults[title] += [b"[Defaults]", b"RangeMultiplier=1.2"]
             if title == "Extended Focus" and version_tuple >= (1, 3, 0):
                 defaults[title] += [b"LandRangeMetres=126", b"LandTravelSeconds=0.6", b"UnderwaterRangeMetres=250",
                                     b"UnderwaterTravelSeconds=3", b"TagRangeMetres=125", b"PatrolPathRangeMetres=125",
