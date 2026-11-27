@@ -20,24 +20,26 @@ def verify(archive_path):
         assert archive_path.stem in (title, f"{title}-{version}")
         files = config.findall("requiredInstallFiles/file")
         version_tuple = tuple(map(int, version.split(".")))
-        has_config = (title in ("Sharpshot Range", "Weapon Ranges", "Shieldwing Glide", "Climbing Assist") or (title == "Extended Focus" and version_tuple >= (1, 1, 0))
+        weapon_ranges = title in ("Weapon Ranges", "Increased Weapon Ranges")
+        has_config = (weapon_ranges or title in ("Sharpshot Range", "Shieldwing Glide", "Climbing Assist") or (title == "Extended Focus" and version_tuple >= (1, 1, 0))
                       or (title == "Recover Detached Machine Parts" and version_tuple >= (1, 1, 0)))
         assert len(files) == (2 if has_config else 1)
         if has_config:
-            settings = "plugins/" + title.replace(" ", "") + ".ini"
+            settings = "plugins/" + ("WeaponRanges" if weapon_ranges else title.replace(" ", "")) + ".ini"
             assert files[1].get("source") == files[1].get("destination") == settings.replace("/", chr(92))
-            defaults = {"Weapon Ranges": [b"SharpshotBow=Stock", b"AdvancedPlasmaPrecisionArrows=Inherit",
-                                         b"BracedShot=Stock", b"HighVolley=Stock"],
-                        "Sharpshot Range": [b"RangeMetres=120"], "Recover Detached Machine Parts": [b"RangeMetres=75"],
+            defaults = {"Sharpshot Range": [b"RangeMetres=120"], "Recover Detached Machine Parts": [b"RangeMetres=75"],
                         "Extended Focus": [b"HighlightSeconds=5"], "Shieldwing Glide": [b"[Shieldwing]", b"Gravity=-1"],
                         "Climbing Assist": [b"[Climbing]", b"UpwardSidewaysMetres=0.40", b"CameraScoreMultiplier=0.75",
                                             b"TargetHoldSeconds=0.15"]}
-            if title == "Weapon Ranges" and version_tuple >= (2, 0, 1):
+            if weapon_ranges:
+                defaults[title] = [b"SharpshotBow=Stock", b"AdvancedPlasmaPrecisionArrows=Inherit",
+                                   b"BracedShot=Stock", b"HighVolley=Stock"]
+            if weapon_ranges and version_tuple >= (2, 0, 1):
                 defaults[title] += [b"HeavyWeapons=Stock", b"[HeavyWeapons]", b"TremortuskShockCannon=Inherit",
                                     b"SlitherfangCoilBlaster=Inherit", b"PlasmaSpineLauncher=Inherit",
                                     b"DreadwingBombLauncher=Inherit", b"TremortuskPlasmaCannon=Inherit"]
                 assert "plugins/WeaponRanges.local.ini" not in archive.namelist()
-            if title == "Weapon Ranges" and version_tuple >= (2, 1, 0):
+            if weapon_ranges and version_tuple >= (2, 1, 0):
                 defaults[title] = [line.replace(b"=Stock", b"=Inherit") for line in defaults[title]]
                 defaults[title] += [b"[Defaults]", b"RangeMultiplier=1.2"]
             if title == "Extended Focus" and version_tuple >= (1, 3, 0):
@@ -51,8 +53,9 @@ def verify(archive_path):
         assert entry.get("source") == entry.get("destination")
         name = entry.get("source").replace(chr(92), "/")
         legacy_stems = {"Untimed Hunting Ground Stripes": "UntimedHuntingGrounds",
-                        "Untimed Arena Medals": "UntimedArena", "Weapon Ranges": "SharpshotRange"}
-        assert name == "plugins/" + legacy_stems.get(title, title.replace(" ", "")) + ".dll"
+                        "Untimed Arena Medals": "UntimedArena"}
+        stem = "SharpshotRange" if weapon_ranges else legacy_stems.get(title, title.replace(" ", ""))
+        assert name == "plugins/" + stem + ".dll"
         module = ctypes.WinDLL(str(Path(archive.extract(name, temp)).resolve()))
         try:
             slots = (ctypes.c_void_p * 5)(0, 1, 2, 3, 4)

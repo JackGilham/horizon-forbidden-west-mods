@@ -1,4 +1,4 @@
-Weapon Ranges 2.1.0
+Increased Weapon Ranges 2.1.1
 Horizon Forbidden West Complete Edition | Steam 1.5.80.0
 
 Hold the weapon wheel open and highlight an ammo type. Its normal projectile's
@@ -34,9 +34,10 @@ Install or upgrade
 
 1. Close Horizon. Install Native Loader once with winmm.dll next to
    HorizonForbiddenWest.exe. https://www.nexusmods.com/horizonforbiddenwest/mods/223
-2. In Vortex, disable the old Sharpshot Range entry if present. Install
-   Weapon Ranges, enable it and deploy. Both versions use SharpshotRange.dll
-   so that existing Extended Focus installations can still recognize it.
+2. In Vortex, disable any Weapon Ranges or Sharpshot Range entry. Install
+   Increased Weapon Ranges, enable it and deploy. The plug-in still uses
+   SharpshotRange.dll for compatibility with Extended Focus. Keep
+   WeaponRanges.local.ini to carry over your personal settings.
 3. For a manual installation, copy the plugins folder from this ZIP into the
    game folder. This replaces the previous SharpshotRange.dll.
 4. To carry over a custom 1.x distance, use the value from RangeMetres in
@@ -67,11 +68,12 @@ family settings. An invalid entry leaves its previous valid setting in effect.
 
 Remove
 
-Disable Weapon Ranges in Vortex and deploy. Manual users can remove
+Disable Increased Weapon Ranges in Vortex and deploy. Manual users can remove
 plugins\SharpshotRange.dll and plugins\WeaponRanges.ini. Keep
 WeaponRanges.local.ini for a later reinstall or delete it to reset your choices.
 
 Credits
 
-Native Loader by ewanhowell5195. MinHook license included.
+Native Loader by ewanhowell5195. MinHook by Tsuda Kageyu and contributors.
+The MinHook license is included as MinHook-LICENSE.txt.
 OpenAI Codex generated the plug-in code and documentation.

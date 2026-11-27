@@ -1,8 +1,8 @@
 Nexus upload fields
 
-Mod name: Weapon Ranges
-Main file: Weapon Ranges
-Version: 2.1.0
+Mod name: Increased Weapon Ranges
+Main file: Increased Weapon Ranges
+Version: 2.1.1
 Category: Miscellaneous
 Tags: Gameplay, Quality of Life
 Requirement: Native Loader by ewanhowell5195
@@ -15,7 +15,7 @@ See each ammo type's maximum travel distance in the weapon wheel. Supported caps
 
 Main description (BBCode)
 
-[b]Weapon Ranges[/b]
+[b]Increased Weapon Ranges[/b]
 
 Open the weapon wheel and highlight an ammo type to see its projectile travel cap beside the ammo name, in the game's font. With the default settings, Forgefall's Plasma Precision Arrows show 108 m and its Advanced Plasma Precision Arrows show 72 m.
 
@@ -27,11 +27,11 @@ Five heavy pickups also have range settings. The Tremortusk Shock Cannon and Pla
 
 [b]Installation[/b]
 
-Install [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] for Steam build 1.5.80.0. Close Horizon, install Weapon Ranges in Vortex, enable it and deploy. For a manual install, copy the plugins folder from the ZIP into the game folder.
+Install [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] for Steam build 1.5.80.0. Close Horizon, install Increased Weapon Ranges in Vortex, enable it and deploy. For a manual install, copy the plugins folder from the ZIP into the game folder.
 
-[b]Upgrading from Sharpshot Range[/b]
+[b]Upgrading from Weapon Ranges or Sharpshot Range[/b]
 
-Disable the old mod in Vortex before deploying Weapon Ranges. Both versions use the same DLL filename for compatibility with Extended Focus. To carry over your old range, enter it as SharpshotBow in the personal file below.
+Disable the old entry in Vortex before deploying Increased Weapon Ranges. Keep WeaponRanges.local.ini to carry over your personal settings. To carry over a custom range from Sharpshot Range 1.x, enter it as SharpshotBow in the personal file below.
 
 [b]Configuration[/b]
 
@@ -51,7 +51,11 @@ Disable the mod and deploy in Vortex. Manual users can remove plugins\SharpshotR
 
 [b]Credits[/b]
 
-Native Loader by ewanhowell5195. MinHook license included. OpenAI Codex generated the plug-in code and documentation.
+Native Loader by ewanhowell5195. [url=https://github.com/TsudaKageyu/minhook]MinHook[/url] by Tsuda Kageyu and contributors. The MinHook license is included in the ZIP. OpenAI Codex generated the plug-in code and documentation.
+
+Changelog for 2.1.1
+
+Renamed the mod to Increased Weapon Ranges. The default +20% projectile range and existing personal settings carry over.
 
 Changelog for 2.1.0
 

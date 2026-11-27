@@ -14,7 +14,7 @@ Each mod has its own installation and configuration instructions.
 | Untimed Arena Medals | [Native plug-in](native/package/README.txt) and [standalone installer](native/standalone-readme.txt) |
 | Untimed Hunting Ground Stripes | [README](mods/UntimedHuntingGrounds/README.txt) |
 | Upgrade Shopping List | [README](mods/UpgradeShoppingList/README.txt) |
-| Weapon Ranges | [README](mods/SharpshotRange/README.txt) |
+| Increased Weapon Ranges | [README](mods/SharpshotRange/README.txt) |
 
 ## Build on Windows
 
@@ -28,10 +28,24 @@ python mods/tests/packages.py
 ```
 
 The build writes Vortex archives to `mods/release` and `mods/playtest`.
-Pass `--only SharpshotRange` to build just Weapon Ranges. The package test
+Pass `--only SharpshotRange` to build just Increased Weapon Ranges. The package test
 checks archive integrity, installer metadata, and the Native Loader callback
 in a separate Windows process.
 
 To also build the standalone Arena installer, pass `--standalone-csc` with
 the .NET SDK's Roslyn `csc.dll` and `--framework-refs` with the .NET
 Framework reference assembly directory to `native/package.py`.
+
+## MinHook credit
+
+Tsuda Kageyu and the MinHook contributors developed the hooking library used
+by these mods. Each of their release archives includes `MinHook-LICENSE.txt`.
+[MinHook v1.3.4](https://github.com/TsudaKageyu/minhook/releases/tag/v1.3.4) ·
+[License](https://github.com/TsudaKageyu/minhook/blob/v1.3.4/LICENSE.txt)
+
+- Climbing Assist
+- Extended Focus
+- Increased Weapon Ranges
+- Recover Detached Machine Parts
+- Smart Stash Restock
+- Upgrade Shopping List
