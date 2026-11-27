@@ -14,7 +14,7 @@ Each mod has its own installation and configuration instructions.
 | Untimed Arena Medals | [Native plug-in](native/package/README.txt) and [standalone installer](native/standalone-readme.txt) |
 | Untimed Hunting Ground Stripes | [README](mods/UntimedHuntingGrounds/README.txt) |
 | Upgrade Shopping List | [README](mods/UpgradeShoppingList/README.txt) |
-| Increased Weapon Ranges | [README](mods/SharpshotRange/README.txt) |
+| Increased Weapon Ranges | [Installation and full INI reference](mods/SharpshotRange/README.txt) |
 
 ## Build on Windows
 
