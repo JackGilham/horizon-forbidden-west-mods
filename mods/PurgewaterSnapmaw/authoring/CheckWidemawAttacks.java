@@ -15,7 +15,8 @@ final class CheckWidemawAttacks extends CheckVariant {
             "EntityResource", "EntityComponentSetResource", "OverrideGraphProgramResource", "NodeGraphObjectVariableOverride",
             "DamageSettings", "DamageClampSettings", "DamageAreaResource", "DamageAreaHelperResource", "DamageAreaComponentResource",
             "MeleeDamageComponentResource", "MeleeDamageShapeResource", "GraphControlAttackEventComponentResource",
-            "GrabbedEntityComponentResource", "FiringSequenceGraphEvent", "AnimatedFiringSequenceStage", "AnimatedFiringSequenceResource");
+            "GrabbedEntityComponentResource", "FiringSequenceGraphEvent", "AnimatedFiringSequenceStage", "AnimatedFiringSequenceResource",
+            "EffectComponentResource");
 
     private static void links(Object value, ArrayDeque<Object> output) {
         if (value instanceof ObjectWithIdHolder<?>) output.add(value);
@@ -24,7 +25,7 @@ final class CheckWidemawAttacks extends CheckVariant {
             for (var attr : object.getType().serializedAttrs()) links(object.getType().get(attr, object), output);
     }
 
-    private static Map<String, Object> walk(List<?> roots) {
+    static Map<String, Object> walk(List<?> roots) {
         var found = new HashMap<String, Object>();
         var queue = new ArrayDeque<Object>(roots);
         while (!queue.isEmpty()) {

@@ -54,3 +54,17 @@ def author_widemaw_sac(archive, resources):
           and any(r[:2] == scannable.source for r in part.refs), "Missing sac Focus or Notebook link")
     for scan in ((37958, 2), (37958, 3)):
         check(any(r[:2] == category.source for r in clone(scan).refs), "Missing Widemaw sac scan category")
+
+    # A separate body slot always rolls crafting fluid. Its two weighted
+    # branches roll the same one-unit item once or twice, even with a broken sac.
+    body = (3441, 128)
+    leaf = (42211, 0)
+    check(any(r[:2] == body for r in component.refs), "Missing Widemaw body fluid slot")
+    for key, children in (
+            (body, [(3441, 6603)]),
+            ((3441, 6603), [(3441, 3485)]),
+            ((3441, 3485), [(3441, 6243), (3441, 4931)]),
+            ((3441, 6243), [leaf]),
+            ((3441, 4931), [leaf])):
+        check([r[:2] for r in clone(key).refs] == children, f"Unexpected Widemaw body loot at {key}")
+    archive.redirect(clone(leaf), (1, 173), (1, 163))

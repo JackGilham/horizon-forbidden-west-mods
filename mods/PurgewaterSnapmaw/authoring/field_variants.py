@@ -151,4 +151,4 @@ def write_diagnostic_ids(path, identities):
     for name, focus, catalogue in identities:
         check(name.isascii() and all(c.isalnum() or c in " -" for c in name), "Invalid diagnostic name")
         lines.append('{"' + name + '", ' + initializer(focus) + ", " + initializer(catalogue) + "},")
-    path.write_text("\n".join(lines) + "\n", encoding="ascii")
+    path.write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")

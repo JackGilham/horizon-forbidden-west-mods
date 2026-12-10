@@ -9,7 +9,7 @@
 #include <stdatomic.h>
 #include <stdbool.h>
 
-#define PWS_CACHE "pws12"
+#define PWS_CACHE "pws13"
 
 static BYTE *game;
 static wchar_t private_dir[4096];
@@ -163,7 +163,7 @@ static BOOL CALLBACK initialize(PINIT_ONCE once, PVOID parameter, PVOID *context
     if (!length || length >= ARRAYSIZE(path)) return TRUE;
     wchar_t *slash = wcsrchr(path, L'\\');
     if (!slash || lstrcmpiW(slash + 1, L"HorizonForbiddenWest.exe")) return TRUE;
-    pws_log("Purgewater Snapmaw 0.2.4 session started.");
+    pws_log("Purgewater Snapmaw 0.2.5 session started.");
     game = supported_image();
     if (!game) { pws_log("Unsupported executable. Prototype inactive."); return TRUE; }
     *slash = 0;

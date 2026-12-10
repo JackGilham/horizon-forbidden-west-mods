@@ -110,7 +110,9 @@ public class CheckVariant {
             if (test.name().equals("Frost Shell-Walker"))
                 CheckShellWalkerCargo.verify(spawn, stockSite.get(test.stockIndex()));
             if (test.name().equals("Acid Widemaw")) {
-                CheckWidemawEffects.verify(spawn);
+                CheckWidemawEffects.verify(spawn, stockSite.get(test.stockIndex()));
+                CheckWidemawBoulder.verify(spawn);
+                CheckWidemawSurface.verify(spawn, stockSite.get(test.stockIndex()));
                 CheckWidemawSac.verify(spawn, entry, stockSite.get(test.stockIndex()), original);
                 CheckWidemawAttacks.verify(spawn, stockSite.get(test.stockIndex()));
             }
@@ -288,7 +290,7 @@ public class CheckVariant {
     }
 
     static void verify(Path gameDir, Path graphFile, Path linksFile, Path payload) throws Exception {
-        String prefix = "cache:package/pws12/";
+        String prefix = "cache:package/pws13/";
         String privateLinks = prefix + "links.stream", privatePayload = prefix + "package.00.00.core";
         String privateTextureStream = prefix + "package.40.00.core.stream";
         var types = new HFWTypeFactory();

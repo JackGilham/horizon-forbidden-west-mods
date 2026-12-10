@@ -1,4 +1,6 @@
-"""Use the retail Acid Bomb flight trail and a single Acid splash on the mud spray."""
+"""Use native Acid effects for the Widemaw's elemental attack cues."""
+from affinities import remove_component
+from combat_variants import use_donor
 from graph import U32, check
 
 
@@ -48,3 +50,61 @@ def author_widemaw_effects(archive, resources):
     blast.data = blast.data[:29] + U32.pack(1) + blast.data[33:34] + blast.data[35:]
     blast.refs = [(*ref[:3], ref[3] - int(ref[3] > 34)) for ref in blast.refs if ref[3] != 34]
     blast.arrays = [(components[0], 1, 29), (damage[0], 2, 41)]
+
+
+def author_widemaw_animation_effects(archive, resources):
+    # The animation tag, buildup and mud-blast stop handlers can retrieve an
+    # effect independently of its start handler. Both must refer to the same
+    # component for the native exit/cancel events to stop its emitter.
+    for owner, program, constants in ((9, 2108, 1941), (25, 1721, 1811), (1489, 3908, 4754),
+                                      (1489, 2444, 4174), (2886, 3689, 4372), (5388, 6817, 6193)):
+        component = resources.clone((3441, owner))
+        code = resources.clone_program((3441, program))
+        check(any(r[:2] == code.source for r in component.refs) and
+              any(r[:2] == (3441, constants) for r in code.refs), "Unexpected Widemaw animation effect path")
+        resources.clone((3441, constants))
+
+    # 231 is paired with the mouth's Water buildup sound, 945 with its scoop.
+    # 1451 uses the same particle/light pair as the water sprayer ejector.
+    # 296 is the water-infused mud blast, with a separate dry and overcharged cue.
+    lob = (15725, 221)
+    splash = (15725, 140)
+    for cue, original, light in (
+        (231, 2120, None), (945, 6957, None), (1451, 569, 31676),
+        (296, 5668, 17609), (1253, 4859, None), (1051, 1605, None),
+    ):
+        effect = resources.clone((3441, cue))
+        use_donor(archive, effect, (3441, original), lob, (57996, 0))
+        if light is not None:
+            use_donor(archive, effect, (light, 0), lob, (42863, 0))
+
+    # Chomp and the machine animation graph each own a separate water burst.
+    for cue, original, light in ((3842, (47232, 0), 47653), (714, (3441, 3126), 19559)):
+        effect = resources.clone((3441, cue))
+        use_donor(archive, effect, original, splash, (43461, 0))
+        use_donor(archive, effect, (light, 0), splash, (41528, 0))
+        use_donor(archive, effect, (3441, 258), splash, (36242, 0))
+
+    # Both spray modes draw the elemental shot with two mesh emitters around
+    # a collision-only model. The first belonged to the stock impact graph.
+    # Use the Acid lob's particle body alongside the existing Acid trail.
+    shot = resources.clone((3441, 1716))
+    check((3441, 383, "Ref", 39) in shot.refs and (3441, 3679, "Ref", 40) in shot.refs and
+          all(r[:2] != (3441, 4837) for r in shot.refs), "Unexpected elemental mud shot")
+    remove_component(shot, 39)
+    coating = resources.clone((3441, 3679))
+    use_donor(archive, coating, (3441, 4095), lob, (57996, 0))
+
+    # The Bellowback owns its continuous particle until its component dies.
+    # Match this for interrupted casts, carcass despawn and projectile death.
+    donor = archive.source(lob)
+    stock = archive.wire(lob[0]).raw
+    check((57996, 0, "Ref", 99) in donor.refs and stock[donor.offset + 108] == 0,
+          "Unexpected Acid lob particle ownership")
+    for index in (231, 945, 1451, 296, 1253, 1051, 522, 3679):
+        effect = resources.copies[3441, index]
+        positions = [r[3] for r in effect.refs if r[:2] == (57996, 0)]
+        check(len(positions) == 1, "Expected one continuous Acid particle")
+        flag = positions[0] + 9
+        check(effect.data[flag] in (0, 1), "Invalid particle ownership flag")
+        effect.data = effect.data[:flag] + b"\x00" + effect.data[flag + 1:]

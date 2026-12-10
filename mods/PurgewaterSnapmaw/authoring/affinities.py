@@ -43,10 +43,10 @@ AFFINITIES = {
 
 def remove_component(spawn, offset):
     # ComponentResources holds one serialized non-null reference per byte.
-    # Preserve the subsequent SpawnSetupHierarchy and shift its array metadata.
+    # Preserve subsequent fields and shift their array metadata.
     matches = [(i, count, start) for i, (kind, count, start) in enumerate(spawn.arrays)
                if kind == 0x60d087ac6952eb69 and start + 4 <= offset < start + 4 + count]
-    check(len(matches) == 1, "Missing native SpawnSetup component array")
+    check(len(matches) == 1, "Missing native component array")
     index, count, start = matches[0]
     end = start + 4 + count
     check(U32.unpack_from(spawn.data, start)[0] == count and spawn.data[start + 4:end] == b"\x01" * count and

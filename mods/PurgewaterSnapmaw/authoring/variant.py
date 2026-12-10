@@ -12,9 +12,9 @@ from sac_surface import add_sac_surface
 SITE = 87605
 # Export these retail groups with StockWire before rebuilding the variant assets.
 GROUPS = (
-    1, 2, 396, 837, 2174, 2352, 2426, 2512, 3441, 3895, 4475, 12404, 13147,
-    15272, 15716, 15725, 16027, 22527, 23488, 24314, 25968, 27189, 32980,
-    34029, 34891, 37708, 37958, 40407, 40928, 42463, 43345, 48688, 51179, 51207, 51316, 54201, 55367,
+    1, 2, 396, 837, 2174, 2352, 2426, 2512, 3441, 3895, 4475, 12404, 13147, 13451,
+    15272, 15716, 15725, 16027, 19567, 22527, 23488, 24314, 25968, 27189, 32980,
+    34029, 34891, 37708, 37958, 40407, 40928, 42211, 42463, 43345, 48688, 51179, 51207, 51316, 54201, 55367,
     77567, 78566, 79235, 81805, SITE, 90227,
 )
 
@@ -159,8 +159,10 @@ def main():
     from roster import ROSTER
     from shellwalker_cargo import add_shellwalker_cargo
     from widemaw_attacks import author_widemaw_attacks
-    from widemaw_effects import author_widemaw_effects
+    from widemaw_boulder import author_widemaw_boulder
+    from widemaw_effects import author_widemaw_effects, author_widemaw_animation_effects
     from widemaw_sac import author_widemaw_sac
+    from widemaw_surface import author_widemaw_surface
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
@@ -197,6 +199,9 @@ def main():
             author_widemaw_effects(archive, resources)
             author_widemaw_attacks(archive, resources)
             author_widemaw_sac(archive, resources)
+            author_widemaw_animation_effects(archive, resources)
+            author_widemaw_boulder(archive, resources)
+            author_widemaw_surface(archive, resources)
         link_private_copies(resources.copies)
     archive.write(args.output)
     write_diagnostic_ids(args.output / "MachineIds.inc", identities)
