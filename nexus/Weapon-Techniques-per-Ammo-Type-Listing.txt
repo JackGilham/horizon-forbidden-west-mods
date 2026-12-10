@@ -1,0 +1,54 @@
+Nexus upload fields
+
+Game: Horizon Forbidden West
+Mod name: Weapon Techniques per Ammo Type
+Category: Miscellaneous
+Tags: Gameplay, Quality of Life
+Version: 1.0.0
+Main file: Weapon Techniques per Ammo Type 1.0.0
+Upload archive: Weapon Techniques per Ammo Type-1.0.0.zip
+Requirement: Native Loader by ewanhowell5195
+
+Short description
+
+Choose a weapon technique for each ammo type from the weapon wheel. The mod remembers your choices across compatible weapons and game restarts.
+
+Main file description
+
+For Steam 1.5.80.0 with Native Loader. Install with Vortex or copy the plugins folder into the game folder.
+
+Main description (BBCode)
+
+[b]Weapon Techniques per Ammo Type[/b]
+
+Use Triple Notch for Fire and Frost Hunter Arrows and Knockdown Shot for Advanced Hunter Arrows on the same bow. The weapon wheel remembers which technique you chose for each ammo type.
+
+[b]Using the weapon wheel[/b]
+
+Highlight an ammo type and use the usual technique controls. Another weapon uses the same choice if it takes that ammo and offers the technique. You still need to unlock the technique on your current save.
+
+[b]Saved choices[/b]
+
+Choices are saved as you make them and apply across Horizon saves on the same Windows account. To reset them, close Horizon and delete choices.ini from %LOCALAPPDATA%\HFW Weapon Techniques per Ammo Type.
+
+[b]Requirements and installation[/b]
+
+Horizon Forbidden West Complete Edition for Windows, Steam build 1.5.80.0. Use [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] with winmm.dll beside HorizonForbiddenWest.exe.
+
+[b]Vortex[/b] - Close the game and install the main file. If you're upgrading, disable the previous entry. Enable Weapon Techniques per Ammo Type and deploy.
+
+[b]Manual[/b] - With the game closed, remove any previous installation of this mod. Copy the plugins folder into the folder containing HorizonForbiddenWest.exe.
+
+[b]Uninstall[/b]
+
+Close the game, disable the mod in Vortex and deploy. For a manual install, remove plugins\WeaponTechniquesPerAmmoType.dll. Keep choices.ini to reuse your choices.
+
+[b]Credits[/b]
+
+Me and Codex.
+[url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] by ewanhowell5195.
+[url=https://github.com/TsudaKageyu/minhook/tree/v1.3.4]MinHook[/url] by Tsuda Kageyu and contributors.
+
+Changelog for 1.0.0
+
+Choose and save weapon techniques by ammo type from the weapon wheel.
