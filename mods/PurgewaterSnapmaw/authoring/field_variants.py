@@ -91,6 +91,19 @@ class FieldResources:
             self.copies[key] = self.archive.object(key, destination_group=dest, variant=self.profile.name)
         return self.copies[key]
 
+    def clone_program(self, key):
+        # These Widemaw attacks store object references in a separate constants
+        # resource. Keep the retail instructions and entry points byte-for-byte.
+        source = self.archive.source(key)
+        check(self.profile.name == "Acid Widemaw" and key[0] == 3441
+              and source.kind == "GraphProgramResource" and not source.locators
+              and sum(self.archive.type_index(r[:2]) == self.archive.type_index((3441, 3460))
+                      for r in source.refs if r[0] >= 0) == 1,
+              f"Expected a Widemaw program with one native constants table at {key}")
+        if key not in self.copies:
+            self.copies[key] = self.archive.object(key, destination_group=self.profile.site, variant=self.profile.name)
+        return self.copies[key]
+
 
 def author_field_variant(archive, profile, clone):
     point = archive.object((profile.site, profile.point), clone=False)

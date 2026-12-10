@@ -532,7 +532,7 @@ class Archive:
         return subs
 
     def write(self, destination):
-        cache_folder = "pws11"
+        cache_folder = "pws12"
         check(self.texture_owner is not None, "Missing private texture stream")
         destination.mkdir(parents=True, exist_ok=True)
         self.array_delta = 0

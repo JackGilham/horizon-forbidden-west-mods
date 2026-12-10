@@ -1,9 +1,9 @@
-Purgewater Snapmaw 0.2.3 | Six elemental machine encounters
+Purgewater Snapmaw 0.2.4 | Six elemental machine encounters
 
 Requires Horizon Forbidden West Complete Edition on Steam, build 1.5.80.0,
 and the Decima native plugin loader. New field-guide text is in English.
 With the game closed, replace the earlier Snapmaw build in Vortex, enable
-0.2.3, deploy and restart. Each encounter uses regular machine health.
+0.2.4, deploy and restart. Each encounter uses regular machine health.
 Approach from a save made away from the site so the herd can populate.
 
 Where to find the five new machines
@@ -21,12 +21,14 @@ Blaze. Fire Arrows can ignite them. Tear one off before killing the machine
 if you want its Blaze.
 
 Acid Widemaw | Widemaw Site, 925 m southwest of Barren Light
-One patrolling Widemaw spits corrosive mud. Its spray deals Acid on impact
-and leaves a short-lived Acid pool. Its sacs still supply Purgewater when
-harvested intact.
+One patrolling Widemaw spits corrosive mud. Its spray has an Acid trail
+and leaves a short-lived Acid pool. Rupture the belly Acid Sac to release
+an Acid blast and trigger Corroding on the Widemaw. Kill a fresh one with
+the sac intact to harvest three Metalbite from that sac.
 
 Frost Shell-Walker | Shell-Walker Site, 235 m northeast of Stone Crest
-One Shell-Walker carries its usual shield and cargo. Its weapon claw scans
+One Shell-Walker starts with its shield and a detachable Shell-Walker
+Crate mounted on its back, including when spawned in Machine Lab. Its claw scans
 as Frost Launcher and fires Frost volleys and a homing shot. Detaching it
 disables those shots. The site follows the game's usual story conditions.
 
@@ -75,6 +77,6 @@ The startup, variant spawn, death, completed scan and Notebook status log is
 Snapmaw mortar and gullet effects have additional event logging.
 
 The DLL verifies the installed game indexes and builds its private files
-under LocalCacheWinGame\package\pws11. To remove, exit the game, disable
-the mod in Vortex and deploy. The pws11 directory can then be removed to
+under LocalCacheWinGame\package\pws12. To remove, exit the game, disable
+the mod in Vortex and deploy. The pws12 directory can then be removed to
 reclaim disk space.

@@ -104,11 +104,10 @@ class CheckCombat extends CheckVariant {
                 var explosion = field(shot, "ExplosionResource");
                 verifyBlast(explosion, "2:123", 38f, "2:222");
                 var impact = list(explosion, "EntityComponentResources");
-                require(impact.size() == 2 && id(field(impact.getFirst(), "ParticleResource")).equals("43461:0")
-                        && id(field(impact.getFirst(), "SoundResource")).equals("36242:0")
-                        && id(impact.get(1)).equals("3441:6281"), "Wrong Acid splash or mud effect");
+                require(impact.size() == 1 && id(field(impact.getFirst(), "ParticleResource")).equals("43461:0")
+                        && id(field(impact.getFirst(), "SoundResource")).equals("36242:0"), "Wrong Acid splash");
                 verifyPool(shot, false);
-                partCopy(catalogue, "Purgewater Sac", "1:13506", "corrosive volleys");
+                partCopy(catalogue, "Acid Sac", "1:13506", "Metalbite");
             }
             case "Frost Shell-Walker" -> {
                 var volley = projectile(mode(spawn, "Plasma_Shot_Volley"));

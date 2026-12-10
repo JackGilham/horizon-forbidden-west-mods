@@ -23,7 +23,8 @@ import wtf.reversed.toolbox.io.BinaryReader;
  * Use a JDK 25 or 26 javac.
  * <pre>
  * $modules = @('--add-modules=odradek.game.hfw','--add-exports=odradek.game.hfw/sh.adelessfox.odradek.game.hfw.rtti=ALL-UNNAMED')
- * javac -Xlint:all -Werror --system $runtime -source 25 -target 25 @modules -d $classes CheckVariant.java CheckCanisters.java CheckCombat.java CheckAffinities.java CheckMortar.java CheckSacSurface.java
+ * $checks = (Get-ChildItem Check*.java).FullName
+ * javac -Xlint:all -Werror --system $runtime -source 25 -target 25 @modules -d $classes @checks
  * &amp; "$runtime/bin/java.exe" -Xmx3g --enable-preview --enable-native-access=odradek.core --add-opens=java.base/sun.nio.ch=wtf.reversed.toolbox --add-exports=odradek.game.hfw/sh.adelessfox.odradek.game.hfw.storage=ALL-UNNAMED @modules -cp $classes CheckVariant $game $staging
  * </pre>
  */
@@ -106,6 +107,13 @@ public class CheckVariant {
                     && !id(field(original, "IsUnlockedFact")).equals(id(fact)), "Notebook registration for " + test.name());
             require(graph.group(test.site()).locators().isEmpty(), "Unexpected streamed buffers at " + test.name() + " site");
             var stockSite = test.stockGroup() == test.site() ? site : readGroup(reader, test.stockGroup());
+            if (test.name().equals("Frost Shell-Walker"))
+                CheckShellWalkerCargo.verify(spawn, stockSite.get(test.stockIndex()));
+            if (test.name().equals("Acid Widemaw")) {
+                CheckWidemawEffects.verify(spawn);
+                CheckWidemawSac.verify(spawn, entry, stockSite.get(test.stockIndex()), original);
+                CheckWidemawAttacks.verify(spawn, stockSite.get(test.stockIndex()));
+            }
             CheckAffinities.verify(test.name(), spawn, entry, original, stockSite.get(test.stockIndex()));
             if (test.name().equals("Shock Grazer") || test.name().equals("Fire Lancehorn")) CheckCanisters.verify(test.name(), spawn, entry);
             else CheckCombat.verify(test.name(), spawn, entry);
@@ -280,7 +288,7 @@ public class CheckVariant {
     }
 
     static void verify(Path gameDir, Path graphFile, Path linksFile, Path payload) throws Exception {
-        String prefix = "cache:package/pws11/";
+        String prefix = "cache:package/pws12/";
         String privateLinks = prefix + "links.stream", privatePayload = prefix + "package.00.00.core";
         String privateTextureStream = prefix + "package.40.00.core.stream";
         var types = new HFWTypeFactory();
