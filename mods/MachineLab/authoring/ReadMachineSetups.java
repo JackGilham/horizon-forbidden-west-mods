@@ -5,6 +5,7 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.regex.Pattern;
 import sh.adelessfox.odradek.game.decima.*;
 import sh.adelessfox.odradek.game.hfw.rtti.*;
 import sh.adelessfox.odradek.game.hfw.rtti.data.ref.*;
@@ -18,6 +19,7 @@ import wtf.reversed.toolbox.io.BoolFormat;
 /** Read concrete setups and their exact reference edges directly from the installed Decima graph.
  * Uses the Odradek runtime and the same reader as the machine variant authoring tools. */
 public class ReadMachineSetups extends HFWTypeReader {
+    private static final Pattern VARIANT_ASSET = Pattern.compile("cache:package/pws[0-9]+/([^/]+)");
     private final TypeFactory types = new HFWTypeFactory();
     private final Set<Integer> readGroups = new HashSet<>();
     private final Set<Integer> neededText = new TreeSet<>();
@@ -172,8 +174,10 @@ public class ReadMachineSetups extends HFWTypeReader {
         var provider = (DecimaGame)Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{DecimaGame.class}, (p,m,a) -> {
             if (!m.getName().equals("resolvePath")) throw new UnsupportedOperationException(m.getName());
             String resource = (String)a[0];
-            if (privateGraph && (resource.startsWith("cache:package/pws11/") || resource.startsWith("cache:package/pws12/")))
-                return cache.resolve(resource.substring(resource.lastIndexOf('/') + 1));
+            if (privateGraph) {
+                var asset = VARIANT_ASSET.matcher(resource);
+                if (asset.matches()) return cache.resolve(asset.group(1));
+            }
             if (!resource.startsWith("cache:")) throw new IllegalArgumentException(resource);
             return game.resolve("LocalCacheWinGame").resolve(resource.substring(6));
         });
