@@ -116,6 +116,8 @@ public class CheckVariant {
                 CheckWidemawBoulder.verify(spawn);
                 CheckWidemawSurface.verify(spawn, stockSite.get(test.stockIndex()), stockSite.get(4),
                         readGroup(reader, 3441).get(179), graph, storage, read, widemawStream);
+                CheckWidemawMesh.verify(spawn, stockSite.get(test.stockIndex()), stockSite.get(4),
+                        graph, storage, read, readGroup(reader, 22436).get(0));
                 CheckWidemawSac.verify(spawn, entry, stockSite.get(test.stockIndex()), original);
                 CheckWidemawAttacks.verify(spawn, stockSite.get(test.stockIndex()));
             }
@@ -293,7 +295,7 @@ public class CheckVariant {
     }
 
     static void verify(Path gameDir, Path graphFile, Path linksFile, Path payload) throws Exception {
-        String prefix = "cache:package/pws14/";
+        String prefix = "cache:package/pws15/";
         String privateLinks = prefix + "links.stream", privatePayload = prefix + "package.00.00.core";
         String privateTextureStream = prefix + "package.40.00.core.stream";
         String widemawStream = prefix + "package.40.01.core.stream";

@@ -52,3 +52,11 @@ Version 0.2.3 copies the complete retail ownership arrangement. The extractor re
 The player saw a blue intact belly with the 0.2.5 material override. The Widemaw samples its component color atlas at slot `0x3f34c2e6` and binds the atlas's packed companion separately at `0x2c1af9bf`. Its Apex loadout supplies both slots through a shader override immediately after the destructibility component.
 
 To regenerate the Widemaw inputs, run `ExtractSacAtlas <game-directory> <stock-wire-directory> --widemaw`, then `python paint_sac.py <stock-wire-directory> --widemaw`. The extractor collects the belly UVs from seven detail levels and protects the other meshes using the same color atlas. The painter applies the Metalbite palette to the belly in the five streamed mips. Each machine's private texture set owns its color and companion planes in a separate channel-40 archive. The Widemaw's original mesh and normal map still supply its shape and surface detail.
+
+## Acid Widemaw belly in 0.2.7
+
+The 0.2.6 playtest showed a blue intact sac on a live Acid Widemaw with Focus closed. Each of the seven stock belly materials contains its own Purgewater fluid color. The new variant gives each draw material the native Metalbite value directly on all five techniques that consume it. The same draws bind the variant's painted color atlas and its companion texture.
+
+Both sac health states use the same private belly model. Its first five detail levels use the resident skinned-mesh layout found on retail mesh 22436:0. The last two use the stock resident static-mesh layout. Each detail level owns its draw resources. The original joint, skin weights, geometry and collision determine how the belly moves. The intact-to-damaged reactions and the hit controller's part and reaction keys refer to the variant's sac.
+
+Use ExtractWidemawMesh to read the five geometry streams from the installed retail game before regenerating the variant. CheckWidemawMesh inspects the emitted cache, compares the vertex and index data and follows the materials for each detail level. A fresh spawn with Focus closed is the visual check.

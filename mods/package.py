@@ -34,7 +34,7 @@ RELEASES = {"UntimedHuntingGrounds": "1.0.0", "RecoverDetachedMachineParts": "1.
             "ClimbingAssist": "1.0.0", "WeaponTechniquesPerAmmoType": "1.0.0", "OutfitWheel": "1.0.1"}
 PLAYTEST_VERSIONS = {"ModSettings": "0.2.2", "CliffRoutePrototype": "0.2.2",
                      "ValorSurgeSwitcher": "0.5.2", "GhostProgression": "0.1.0",
-                     "PurgewaterSnapmaw": "0.2.6"}
+                     "PurgewaterSnapmaw": "0.2.7"}
 
 
 def xml(root):

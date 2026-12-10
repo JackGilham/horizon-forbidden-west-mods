@@ -1,9 +1,9 @@
-Purgewater Snapmaw 0.2.6 | Six elemental machine encounters
+Purgewater Snapmaw 0.2.7 | Six elemental machine encounters
 
 Requires Horizon Forbidden West Complete Edition on Steam, build 1.5.80.0,
 and the Decima native plugin loader. New field-guide text is in English.
 With the game closed, replace the earlier Snapmaw build in Vortex, enable
-0.2.6, deploy and restart. Each encounter uses regular machine health.
+0.2.7, deploy and restart. Each encounter uses regular machine health.
 Approach from a save made away from the site so the herd can populate.
 
 Where to find the five new machines
@@ -80,6 +80,6 @@ The startup, variant spawn, death, completed scan and Notebook status log is
 Snapmaw mortar and gullet effects have additional event logging.
 
 The DLL verifies the installed game indexes and builds its private files
-under LocalCacheWinGame\package\pws14. To remove, exit the game, disable
-the mod in Vortex and deploy. The pws14 directory can then be removed to
+under LocalCacheWinGame\package\pws15. To remove, exit the game, disable
+the mod in Vortex and deploy. The pws15 directory can then be removed to
 reclaim disk space.

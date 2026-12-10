@@ -168,6 +168,7 @@ class Edited:
     refs: list
     arrays: list
     appended: bool
+    resident_mesh: bool = False
 
 
 @dataclass
@@ -457,7 +458,11 @@ class Archive:
             if edit.appended:
                 source_row = self.groups[edit.source[0]][1]
                 extra_types.extend(struct.pack("<H", self.type_table[source_row[9] + edit.source[1]]))
-                if obj.locators:
+                if edit.resident_mesh:
+                    check(obj.kind == "RegularSkinnedMeshResource" and obj.locators == 1
+                          and edit.data.endswith(struct.pack("<BII", 50, 0, 0)),
+                          "Invalid conversion to a resident skinned mesh")
+                elif obj.locators:
                     first = source_row[13] + sum(x.locators for x in self.wire(edit.source[0]).objects[:edit.source[1]])
                     if edit.key in self.texture_streams:
                         stream = self.texture_streams[edit.key]
@@ -526,7 +531,7 @@ class Archive:
         return subs
 
     def write(self, destination):
-        cache_folder = "pws14"
+        cache_folder = "pws15"
         streams = list(self.texture_streams.values())
         check({s.source for s in streams} == {(837, 0), (3441, 179)} and len(streams) == 2,
               "Missing or duplicate variant texture set")

@@ -82,9 +82,7 @@ class CheckWidemawSurface extends CheckVariant {
             CheckSacSurface.checkPlane(field(entries.get(i), "Texture"), field(originals.get(i), "Texture"),
                     id(set), "3441:179", i == 0 ? MIP_CHECKSUMS : null, i == 0 ? COLOR_HASH : null, painted, original);
         }
-        require(id(find(stock, "DestructibilityResource")).equals(id(find(list(spawn, "ComponentResources"), "DestructibilityResource"))),
-                "Changed stock Widemaw destructible geometry");
-        checkMaterials(spawn);
+        checkMaterials(stockSpawn);
     }
 
     private static void checkMaterials(Object spawn) {

@@ -1,8 +1,9 @@
 """Give the Acid Widemaw's native belly material the retail Metalbite fluid color."""
 import struct
 
-from graph import U32, check
+from graph import U32, check, hit_map_hash
 from sac_surface import add_painted_atlas
+from variant_gameplay import replace_uuid
 
 
 def author_widemaw_surface(archive, resources):
@@ -54,3 +55,43 @@ def author_widemaw_surface(archive, resources):
     spawn.data = spawn.data[:start] + U32.pack(count + 1) + spawn.data[start + 4:end] + b"\x01" + spawn.data[end:]
     spawn.arrays = [(components[0], count + 1, start), (hierarchy[0], hierarchy[1], end + 1)]
     spawn.refs[-1:] = [(*component.key, "Ref", end - 1), (34891, 60, "Ref", end)]
+
+
+def attach_belly_mesh(archive, resources, lod):
+    # Both health states, the transition after a hit, and the preload list
+    # need to resolve to the same private belly. Keep the gameplay tags and
+    # the original collision, bone bounds, damage rules and loot conditions.
+    clone = resources.clone
+    group = 24314
+    destruction = clone((group, 2))
+    part = clone((group, 120))
+    intact = clone((group, 1020))
+    damaged = clone((group, 108))
+    model = clone((group, 255))
+    check([r[:2] for r in part.refs] == [intact.source, intact.source, damaged.source]
+          and intact.refs[0][:2] == damaged.refs[0][:2] == model.source
+          and model.refs[0][:2] == lod.source == (3441, 123),
+          "Unexpected Widemaw belly state or mesh")
+    archive.redirect(model, lod.source, lod.key)
+    archive.redirect(destruction, lod.source, lod.key)
+    transitions = [(group, i) for i in (1947, 2043, 1171, 1610, 571)]
+    check([r[:2] for r in intact.refs[1:]] == transitions, "Unexpected intact belly hit reactions")
+    for key in transitions:
+        check(clone(key).refs[2][:2] == damaged.source, "Unexpected Widemaw belly damage transition")
+
+    # The hit controller indexes the belly using both link references and
+    # serialized UUID keys. Rebuild the keys for the private part and reaction.
+    owner = clone((group, 0))
+    reaction = clone((group, 273))
+    check(reaction.refs == [(*part.source, "Ref", 62)]
+          and any(r[:2] == reaction.source for r in owner.refs)
+          and any(r[:2] == part.source for r in destruction.refs),
+          "Missing native Widemaw belly hit path")
+    old_part = archive.source(part.source).uuid
+    old_reaction = archive.source(reaction.source).uuid
+    new_part, new_reaction = part.data[:16], reaction.data[:16]
+    owner.data = replace_uuid(owner.data, hit_map_hash(old_part) + old_part + old_reaction,
+                              hit_map_hash(new_part) + new_part + new_reaction, 1)
+    owner.data = replace_uuid(owner.data, hit_map_hash(old_reaction) + old_reaction,
+                              hit_map_hash(new_reaction) + new_reaction, 1)
+    check(old_part not in owner.data and old_reaction not in owner.data, "Stale Widemaw belly hit lookup")

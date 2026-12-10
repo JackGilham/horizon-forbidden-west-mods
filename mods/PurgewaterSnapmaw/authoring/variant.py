@@ -162,7 +162,8 @@ def main():
     from widemaw_boulder import author_widemaw_boulder
     from widemaw_effects import author_widemaw_effects, author_widemaw_animation_effects
     from widemaw_sac import author_widemaw_sac
-    from widemaw_surface import author_widemaw_surface
+    from widemaw_mesh import author_widemaw_mesh
+    from widemaw_surface import attach_belly_mesh, author_widemaw_surface
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
@@ -202,6 +203,7 @@ def main():
             author_widemaw_animation_effects(archive, resources)
             author_widemaw_boulder(archive, resources)
             author_widemaw_surface(archive, resources)
+            attach_belly_mesh(archive, resources, author_widemaw_mesh(archive, resources))
         link_private_copies(resources.copies)
     archive.write(args.output)
     write_diagnostic_ids(args.output / "MachineIds.inc", identities)
