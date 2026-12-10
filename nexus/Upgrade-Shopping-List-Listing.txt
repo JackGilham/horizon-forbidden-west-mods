@@ -1,9 +1,12 @@
 Nexus upload fields
 
+Game: Horizon Forbidden West
 Mod name: Upgrade Shopping List
-Main file: Upgrade Shopping List
+Main file: Upgrade Shopping List 1.5.0
 File category: Main files
-Version: 1.2.1
+Upload archive: Upgrade Shopping List-1.5.0.zip
+Mod manager download: Enabled
+Version: 1.5.0
 Category: Miscellaneous
 Tags: Gameplay, Quality of Life
 Requirement: Native Loader by ewanhowell5195 — https://www.nexusmods.com/horizonforbiddenwest/mods/223
@@ -11,40 +14,80 @@ Disclosures for the supplied code and page description: AI-Generated Content and
 
 Short description
 
-See what you still need for your weapon, outfit and pouch upgrade jobs. Sort animal parts, machine parts and other materials by name or by how many more you need across your inventory and stash.
+Track missing parts for pinned gear upgrades and machine override recipes across your inventory and stash. F8 shows or hides the list, F9 turns the page, F10 sorts and F11 groups by material or recipe.
+
+Main file description
+
+For Steam 1.5.80.0 with Native Loader. Includes pinned machine overrides from the Fabrication Terminal. Shows missing parts by default. Set ShowAllParts=1 in the INI to see all parts. F8 opens the list, F9 turns the page, F10 sorts and F11 switches groups.
+
+Gallery images (existing screenshots with all parts shown)
+
+UpgradeShoppingListByItemFirstPage.png — Materials for the Precision Arrow Quiver, Resource Pouch and Seeker Hunter Bow.
+UpgradeShoppingListDefaultFirstPage.png — Six pinned upgrades grouped by material type, largest shortage first.
+UpgradeShoppingListByTypeAlphaSecondPage.png — Machine and Misc materials sorted by name on page two.
 
 Main description (BBCode)
 
 [b]Upgrade Shopping List[/b]
 
-Need the same animal bone for two pouch upgrades? Create a job for each one at the workbench and press [b]F8[/b]. The panel adds up the bones both upgrades need and subtracts the ones you already own, including any in your stash. If the jobs need six bones between them and you own four, you’ll see [b]Need 2[/b].
+Need the same animal bone for two pouch upgrades? Create a job for each one at the workbench and press [b]F8[/b]. The panel adds up the bones both upgrades need and subtracts the ones you already own, including any in your stash. If each job needs three bones and you own four, you’ll see [b]Need 2[/b].
 
-[b]How to use it[/b]
+[b]Hotkeys[/b]
 
-1. At a workbench, select a weapon, outfit or pouch upgrade and choose [b]Create Job[/b]. Do this for each upgrade you want to track. Existing upgrade jobs appear automatically.
-2. During play, press [b]F8[/b] to show or hide the panel in the upper right. An amber [b]Need[/b] count shows how many more to collect. [b]Ready[/b] means you have enough across your inventory and stash for all the listed upgrades.
-3. Materials appear under [b]Animal[/b], [b]Machine[/b] and [b]Misc[/b], with the largest shortage first in each group. Press [b]F10[/b] to cycle through Least needed, Name A–Z, Name Z–A, and back to Most needed. Ready counts as zero when sorting by shortage. The footer shows the current order. Each change opens page 1.
-4. Press [b]F9[/b] to turn the page when there are more than nine materials. The list updates when you pick up or spend materials, craft an upgrade or abandon its job.
+Use these keys while the game has focus. Open the panel before paging, sorting or switching groups.
 
-The panel includes animal parts even when you own none. If a recipe has a requirement the panel cannot display, it shows [b]Partial list[/b].
+[b]F8[/b] — Show or hide the shopping list in the upper right.
+[b]F9[/b] — Turn the page. The last page wraps back to the first.
+[b]F10[/b] — Sort materials within each section. Cycle through Most needed, Least needed, Name A–Z and Name Z–A.
+[b]F11[/b] — Switch between material types and named sections for each pinned recipe.
+
+[b]Reading the list[/b]
+
+At a workbench, select a weapon, outfit or pouch upgrade and choose [b]Create Job[/b]. Existing upgrade jobs appear automatically. The panel starts with combined totals under [b]Animal[/b], [b]Machine[/b] and [b]Misc[/b], largest shortage first. An amber [b]Need[/b] count shows how many more of that material to collect.
+
+By default, only missing parts appear. In the pinned-item view, each upgrade checks your inventory and stash independently. In the example above, the bone is hidden under both upgrades because either one can use three of the four you own. After you craft one, the other shows [b]Need 2[/b] for bones.
+
+Each page fits up to nine materials. Extra item headings can fill a page sooner, and a section that continues on another page repeats its heading. Changing the sort order or grouping returns to page one. The list updates when you collect or spend materials, craft an upgrade or abandon its job.
+
+The panel includes animal parts even when you own none. [b]Partial list[/b] means at least one requirement could not be displayed.
+
+[b]Machine overrides[/b]
+
+Choose [b]Create Job[/b] on a machine override recipe at the Fabrication Terminal in the Base. Its parts join the totals for your pinned gear. For example, Thunderjaw Override requires two Thunderjaw Tails and one Thunderjaw Primary Nerve. Press [b]F11[/b] to see the override under its own name.
+
+[b]Show all parts[/b]
+
+Close the game and open [b]plugins\UpgradeShoppingList.ini[/b]. In the Display section, set [b]ShowAllParts=1[/b] to include materials you already have. They appear as [b]Ready[/b] and count as zero when sorting by shortage. Set [b]ShowAllParts=0[/b] to show only missing parts again. Restart the game to apply.
 
 [b]Requirements and installation[/b]
 
 Horizon Forbidden West Complete Edition for Windows, Steam build 1.5.80.0. Use borderless or windowed mode for the HUD. Install [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] once, with winmm.dll beside HorizonForbiddenWest.exe.
 
-[b]Vortex[/b] — Close the game, install the main file, enable Upgrade Shopping List and choose Deploy Mods. If upgrading from a playtest, replace the previous version.
+[b]Vortex[/b] — Close the game, install the main file, enable Upgrade Shopping List and choose Deploy Mods.
 
-[b]Manual[/b] — With the game closed, copy the plugins folder from the ZIP into the folder containing HorizonForbiddenWest.exe. The installed file is plugins\UpgradeShoppingList.dll.
+[b]Manual[/b] — With the game closed, copy the plugins folder from the ZIP into the folder containing HorizonForbiddenWest.exe. This installs UpgradeShoppingList.dll and UpgradeShoppingList.ini under plugins.
 
 [b]Uninstall[/b]
 
-Close the game, disable or remove Upgrade Shopping List in Vortex and deploy. For a manual installation, delete plugins\UpgradeShoppingList.dll. Your workbench jobs stay in your save.
+Close the game, disable or remove Upgrade Shopping List in Vortex and deploy. For a manual installation, delete both UpgradeShoppingList files from plugins. Your pinned jobs stay in your save.
 
 [b]Credits[/b]
 
 OpenAI Codex generated the plug-in code and documentation. The heading uses the SST Condensed font from the player's installation of Horizon Forbidden West when available.
 [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] by ewanhowell5195.
 [url=https://github.com/TsudaKageyu/minhook/tree/v1.3.4]MinHook[/url] by Tsuda Kageyu, including Hacker Disassembler Engine by Vyacheslav Patkov. License notices are included in the archive.
+
+Changelog for 1.5.0
+
+Pinned machine override recipes now appear alongside weapon, outfit and pouch upgrades. Shared materials are counted together in the type view. Press F11 to see what each recipe needs independently.
+
+Changelog for 1.4.0
+
+Both views now show only missing parts by default. When you have enough of a material, its row disappears and the remaining rows move up. To include Ready rows again, set ShowAllParts=1 in plugins\UpgradeShoppingList.ini and restart the game.
+
+Changelog for 1.3.0
+
+Press F11 to switch between combined material totals and named sections for each pinned upgrade. Each upgrade checks your inventory and stash independently. Switching views returns to page one and keeps your current sort order.
 
 Changelog for 1.2.1
 

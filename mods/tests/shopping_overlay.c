@@ -6,7 +6,7 @@
 #include <assert.h>
 
 static PVOID volatile foreground;
-static volatile LONG f8_down, releases, layers, has_text, shows, hides;
+static volatile LONG f8_down, f9_down, f10_down, f11_down, f11_polls, releases, layers, has_text, shows, hides;
 static HWND panel;
 static HBITMAP textures[2];
 static RECT bounds;
@@ -18,6 +18,13 @@ static HWND test_foreground(void)
 
 static SHORT test_key(int key)
 {
+    if (key == VK_F11) {
+        SHORT state = InterlockedCompareExchange(&f11_down, 0, 0) ? (SHORT)0x8000 : 0;
+        InterlockedIncrement(&f11_polls);
+        return state;
+    }
+    if (key == VK_F9) return InterlockedCompareExchange(&f9_down, 0, 0) ? (SHORT)0x8000 : 0;
+    if (key == VK_F10) return InterlockedCompareExchange(&f10_down, 0, 0) ? (SHORT)0x8000 : 0;
     if (key != VK_F8) return 0;
     if (InterlockedCompareExchange(&f8_down, 0, 0)) return (SHORT)0x8000;
     InterlockedIncrement(&releases);
@@ -79,6 +86,17 @@ static void wait_for(volatile LONG *value, LONG expected)
     while (InterlockedCompareExchange(value, 0, 0) < expected) pump(deadline);
 }
 
+static void press_once(volatile LONG *key)
+{
+    LONG next = layers + 1;
+    InterlockedExchange(key, TRUE);
+    wait_for(&layers, next);
+    wait_for(&f11_polls, f11_polls + 3);
+    assert(layers == next);
+    InterlockedExchange(key, FALSE);
+    wait_for(&f11_polls, f11_polls + 2);
+}
+
 int main(void)
 {
     HWND owner = CreateWindowExW(0, L"STATIC", NULL, WS_POPUP, -30000, -30000, 1280, 720,
@@ -112,6 +130,46 @@ int main(void)
     wait_for(&shows, 2);
     assert(layers == last_upload + 1 && !has_text);
     assert(textures[0] && textures[1] && textures[0] != textures[1]);
+
+    reset_list(collecting);
+    collecting->rows[0] = (DisplayRow){.name = L"Bone", .total = 24, .owned = 2, .group = ANIMAL};
+    collecting->count = 1;
+    collecting->jobs = 8;
+    assert(reserve_requirements(collecting, 8));
+    for (int i = 0; i < 8; ++i) {
+        PinnedUpgrade *pin = &collecting->pins[i];
+        swprintf(pin->name, ARRAYSIZE(pin->name), L"Pinned upgrade %d", i + 1);
+        pin->first = i;
+        pin->count = 1;
+        collecting->requirements[collecting->requirement_count++] = (PinRequirement){.material = 0, .amount = 3};
+    }
+    publish_collected();
+    /* Opening with F11 already held keeps the current grouping. */
+    InterlockedExchange(&f11_down, TRUE);
+    wait_for(&f11_polls, f11_polls + 2);
+    press_once(&f8_down);
+    assert(surface.frame.group_mode == GROUP_BY_TYPE && surface.frame.rows[0].missing == 22);
+    InterlockedExchange(&f11_down, FALSE);
+    wait_for(&f11_polls, f11_polls + 2);
+    press_once(&f11_down);
+    assert(surface.frame.group_mode == GROUP_BY_ITEM && surface.frame.groups == 6 && surface.frame.pages == 2);
+    assert(surface.frame.rows[0].missing == 1 && !wcscmp(surface.frame.rows[5].heading, L"Pinned upgrade 6"));
+    press_once(&f9_down);
+    assert(surface.frame.number == 1 && surface.frame.groups == 2);
+    press_once(&f10_down);
+    assert(!surface.frame.number && surface.frame.groups == 6 && surface.frame.sort_mode == LEAST_NEEDED);
+    press_once(&f9_down);
+    press_once(&f11_down);
+    assert(surface.frame.group_mode == GROUP_BY_TYPE && !surface.frame.number && surface.frame.sort_mode == LEAST_NEEDED);
+    assert(surface.frame.rows[0].missing == 22);
+    /* Holding F11 outside the game must not toggle the open HUD on focus return. */
+    InterlockedExchangePointer(&foreground, NULL);
+    wait_for(&hides, 2);
+    InterlockedExchange(&f11_down, TRUE);
+    wait_for(&f11_polls, f11_polls + 2);
+    InterlockedExchangePointer(&foreground, owner);
+    wait_for(&shows, 3);
+    assert(surface.frame.group_mode == GROUP_BY_TYPE);
     assert(PostThreadMessageW(worker_id, WM_QUIT, 0, 0));
     ULONGLONG deadline = GetTickCount64() + 5000;
     while (WaitForSingleObject(worker, 0) == WAIT_TIMEOUT) pump(deadline);
@@ -120,5 +178,6 @@ int main(void)
     assert(!IsWindow(panel) && !surface.dc && !surface.panel && !surface.blank);
     CloseHandle(worker);
     DestroyWindow(owner);
+    for (int i = 0; i < 3; ++i) free(buffers[i].requirements);
     return 0;
 }

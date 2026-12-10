@@ -1,16 +1,24 @@
 #include "../HudFont.h"
 
 typedef enum { MOST_NEEDED, LEAST_NEEDED, NAME_ASCENDING, NAME_DESCENDING, SORT_MODE_COUNT } SortMode;
+typedef enum { GROUP_BY_TYPE, GROUP_BY_ITEM } GroupMode;
 
-/* The presenter owns the only copy of this snapshot outside the game-data lock. */
+typedef struct {
+    wchar_t name[NAME_LENGTH], heading[NAME_LENGTH];
+    long long missing;
+    int group;
+} PanelRow;
+
 typedef struct {
     int jobs, number, pages, count, groups;
     BOOL partial;
     SortMode sort_mode;
-    struct { wchar_t name[120]; long long missing; MaterialGroup group; } rows[PAGE_SIZE];
+    GroupMode group_mode;
+    PanelRow rows[PAGE_SIZE];
 } PanelPage;
 
-enum { PANEL_WIDTH = 354, ROW_HEIGHT = 24, GROUP_HEIGHT = 21, ROWS_TOP = 67, FOOT_HEIGHT = 31 };
+enum { PANEL_WIDTH = 354, ROW_HEIGHT = 24, GROUP_HEIGHT = 21, ROWS_TOP = 67, FOOT_HEIGHT = 31,
+       BODY_HEIGHT = GROUP_HEIGHT * 3 + ROW_HEIGHT * PAGE_SIZE };
 static HFONT title_font, body_font, small_font;
 static wchar_t private_font_path[32768];
 
@@ -42,6 +50,14 @@ static void hud_text(HDC dc, const wchar_t *text, RECT rect, COLORREF color, UIN
     DrawTextW(dc, text, -1, &rect, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS | align);
 }
 
+static const wchar_t *empty_caption(const PanelPage *data)
+{
+    if (data->partial) return L"Some requirements could not be read.";
+    if (!data->jobs) return L"Pin an upgrade or machine override recipe.";
+    return data->group_mode == GROUP_BY_ITEM ? L"You have the parts for any one recipe."
+                                             : L"You have the parts for all pinned recipes.";
+}
+
 static void draw_hud(HDC dc, const PanelPage *data)
 {
     const COLORREF parchment = RGB(244, 238, 221), gold = RGB(237, 216, 161);
@@ -62,10 +78,10 @@ static void draw_hud(HDC dc, const PanelPage *data)
     SelectObject(dc, small_font);
     wchar_t caption[100];
     if (data->count)
-        swprintf(caption, ARRAYSIZE(caption), L"%d upgrade%ls%ls", data->jobs,
+        swprintf(caption, ARRAYSIZE(caption), L"%d pinned job%ls%ls", data->jobs,
                  data->jobs == 1 ? L"" : L"s", data->partial ? L"   ·   Partial list" : L"");
     else
-        wcscpy(caption, data->partial ? L"Some requirements could not be read." : L"Create an upgrade job at a workbench.");
+        wcscpy(caption, empty_caption(data));
     hud_text(dc, caption, (RECT){16,39,data->pages > 1 ? right - 90 : right,59}, muted, DT_LEFT);
     if (data->pages > 1) {
         wchar_t pages[40];
@@ -77,12 +93,11 @@ static void draw_hud(HDC dc, const PanelPage *data)
         MoveToEx(dc, 16, 63, NULL);
         LineTo(dc, right, 63);
     }
-    const wchar_t *const groups[] = {L"Animal", L"Machine", L"Misc"};
     int y = ROWS_TOP;
     for (int i = 0; i < data->count; ++i) {
-        if (!i || data->rows[i].group != data->rows[i-1].group) {
+        if (*data->rows[i].heading) {
             SelectObject(dc, small_font);
-            hud_text(dc, groups[data->rows[i].group], (RECT){16,y,right,y+GROUP_HEIGHT}, gold, DT_LEFT);
+            hud_text(dc, data->rows[i].heading, (RECT){16,y,right,y+GROUP_HEIGHT}, gold, DT_LEFT);
             y += GROUP_HEIGHT;
         }
         SelectObject(dc, body_font);
@@ -105,8 +120,10 @@ static void draw_hud(HDC dc, const PanelPage *data)
             [NAME_DESCENDING] = L"F10   Name Z–A"
         };
         SelectObject(dc, small_font);
+        const wchar_t *group_label = data->group_mode == GROUP_BY_ITEM ? L"F11   By pinned item" : L"F11   By type";
+        hud_text(dc, group_label, (RECT){16,y+3,PANEL_WIDTH/2,y+FOOT_HEIGHT-4}, muted, DT_LEFT);
         hud_text(dc, sort_labels[data->sort_mode],
-                 (RECT){16,y+3,right,y+FOOT_HEIGHT-4}, muted, DT_RIGHT);
+                 (RECT){PANEL_WIDTH/2,y+3,right,y+FOOT_HEIGHT-4}, muted, DT_RIGHT);
     }
     SelectObject(dc, old_brush);
     SelectObject(dc, old_pen);
@@ -115,7 +132,7 @@ static void draw_hud(HDC dc, const PanelPage *data)
 
 /* Reserve space for any page so F8 and F9 keep the same desktop layer.
    Only the current page's compact panel is drawn inside that surface. */
-enum { PANEL_HEIGHT = ROWS_TOP + GROUP_HEIGHT * 3 + ROW_HEIGHT * PAGE_SIZE + FOOT_HEIGHT };
+enum { PANEL_HEIGHT = ROWS_TOP + BODY_HEIGHT + FOOT_HEIGHT };
 #define PANEL_BASE_PIXEL ((DWORD)0x01000000)
 typedef struct {
     HDC dc;
@@ -165,6 +182,7 @@ static BOOL paint_page(PanelSurface *surface, const PanelPage *page_data)
     HDC dc = surface->dc;
     int dpi = surface->dpi, width = surface->size.cx;
     int height = max(1, MulDiv(panel_height(page_data), dpi, 96));
+    if (height > surface->size.cy) return FALSE;
     size_t active = (size_t)width * height;
     size_t total = (size_t)width * surface->size.cy;
     for (size_t i = 0; i < active; ++i) surface->pixels[i] = 0x211e1a;
