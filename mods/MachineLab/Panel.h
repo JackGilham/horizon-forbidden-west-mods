@@ -13,5 +13,4 @@ typedef struct {
 void lab_view(LabView *view);
 void lab_set_tool(bool godmode, bool enabled);
 bool lab_action(LabAction action, unsigned epoch, const BYTE *setup, const BYTE *root, const char *name);
-void lab_open(HWND owner);
-void lab_wait_for_key_release(void);
+void lab_toggle(HWND owner);

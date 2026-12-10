@@ -19,14 +19,8 @@ static BYTE last_id[16];
 static BYTE *(*local_player)(int);
 static void (*stock_update_tail)(BYTE *);
 static bool spawn_ready, tools_ready, held;
-static LONG wait_for_release;
 static unsigned settings_generation;
 static unsigned world_revision;
-
-void lab_wait_for_key_release(void)
-{
-    InterlockedExchange(&wait_for_release, 1);
-}
 
 void lab_view(LabView *output)
 {
@@ -150,9 +144,8 @@ static void tick(BYTE *module)
     }
     ReleaseSRWLockExclusive(&lock);
 
-    bool down = (GetAsyncKeyState(VK_F6) & 0x8000) && (GetAsyncKeyState(VK_CONTROL) & 0x8000);
-    if (!down) InterlockedExchange(&wait_for_release, 0);
-    if (down && !held && !InterlockedCompareExchange(&wait_for_release, 0, 0)) {
+    bool down = (GetAsyncKeyState(VK_F6) & 0x8000) != 0;
+    if (down && !held) {
         HWND window = GetForegroundWindow();
         DWORD pid = 0;
         GetWindowThreadProcessId(window, &pid);
@@ -160,7 +153,7 @@ static void tick(BYTE *module)
             AcquireSRWLockExclusive(&lock);
             view.custom_installed = GetModuleHandleW(L"PurgewaterSnapmaw.dll") != NULL;
             ReleaseSRWLockExclusive(&lock);
-            lab_open(window);
+            lab_toggle(window);
         }
     }
     held = down;
@@ -199,7 +192,7 @@ static void start(void)
     }
     spawn_ready = ml_spawn_init(image);
     tools_ready = machine_player_tools_init(image);
-    report("Machine Lab 0.1.0 | Ctrl+F6 opens the private machine picker.\r\n");
+    report("Machine Lab 0.1.1 | F6 toggles the live machine picker.\r\n");
     if (!spawn_ready) log_event("Machine streaming callbacks unavailable on this installation.");
     if (!tools_ready) log_event("Player control checks did not match this installation.");
 }

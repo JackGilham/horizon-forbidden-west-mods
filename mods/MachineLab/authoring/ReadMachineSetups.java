@@ -172,7 +172,8 @@ public class ReadMachineSetups extends HFWTypeReader {
         var provider = (DecimaGame)Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{DecimaGame.class}, (p,m,a) -> {
             if (!m.getName().equals("resolvePath")) throw new UnsupportedOperationException(m.getName());
             String resource = (String)a[0];
-            if (privateGraph && resource.startsWith("cache:package/pws11/")) return cache.resolve(resource.substring(resource.lastIndexOf('/') + 1));
+            if (privateGraph && (resource.startsWith("cache:package/pws11/") || resource.startsWith("cache:package/pws12/")))
+                return cache.resolve(resource.substring(resource.lastIndexOf('/') + 1));
             if (!resource.startsWith("cache:")) throw new IllegalArgumentException(resource);
             return game.resolve("LocalCacheWinGame").resolve(resource.substring(6));
         });

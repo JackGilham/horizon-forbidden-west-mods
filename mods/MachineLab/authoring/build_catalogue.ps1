@@ -8,7 +8,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 # Use a JDK 25 or 26 javac, the Odradek Java 25 runtime, and Python 3.
-# VariantCache is the reconstructed 0.2.3 cache directory, or 'stock' to
+# VariantCache is the reconstructed variant cache directory, or 'stock' to
 # generate a retail-only control in a separately specified output file.
 if ($VariantCache -eq 'stock' -and
     [IO.Path]::GetFullPath($Output) -eq [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\Catalogue.h'))) {

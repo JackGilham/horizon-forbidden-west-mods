@@ -1,4 +1,4 @@
-"""Make the Machine Lab picker from ReadMachineSetups' decoded retail or 0.2.3 graph."""
+"""Make the Machine Lab picker from ReadMachineSetups' decoded retail or six-variant graph."""
 import argparse
 from collections import defaultdict
 from pathlib import Path
