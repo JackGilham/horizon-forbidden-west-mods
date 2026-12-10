@@ -74,6 +74,7 @@ static void test_reticle_sweeps(void)
     InterlockedExchangePointer((PVOID volatile *)&fixture_owner, owner);
     snapshot = 0;
     layers = shows = hides = 0;
+    range_size_percent = 150;
     HANDLE worker = CreateThread(NULL, 0, distance_thread, NULL, 0, NULL);
     assert(worker);
     publish(GetTickCount(), EMPTY_RETICLE);
@@ -132,6 +133,32 @@ static void allow_sample(void)
 {
     uint64_t previous = (uint64_t)snapshot;
     if (previous) snapshot = (LONG64)(((uint64_t)(GetTickCount() - SAMPLE_MS) << 32) | (DWORD)previous);
+}
+
+static void assert_centred_readout(const DistanceHud *hud)
+{
+    int w = hud->size.cx, h = hud->size.cy;
+    int left = w, right = -1, text_left = w, text_right = -1;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            DWORD pixel = hud->pixels[(size_t)y * w + x];
+            unsigned alpha = pixel >> 24;
+            assert(((pixel >> 16) & 255) <= alpha && ((pixel >> 8) & 255) <= alpha && (pixel & 255) <= alpha);
+            if (pixel == HUD_BASE_PIXEL) continue;
+            assert(y > 0 && y < h - 1);
+            left = min(left, x);
+            right = max(right, x);
+            /* Bright ink excludes the violet marks and charcoal backing. */
+            if (((pixel >> 16) & 255) > 195) {
+                text_left = min(text_left, x);
+                text_right = max(text_right, x);
+            }
+        }
+    }
+    assert(left > 0 && right < w - 1 && left + right == w - 1);
+    assert(text_left <= text_right);
+    /* GDI includes each exterior glyph's side bearing in the centred text run. */
+    assert(abs(text_left + text_right - (w - 1)) <= 2 * hud->dpi / 96);
 }
 
 int main(void)
@@ -203,49 +230,54 @@ int main(void)
     assert(current_metres(wrap, EXPIRE_MS) == -1);
     assert(whole_metres((double[]){0,0,0}, (double[]){NAN,0,0}) == -1);
     assert(whole_metres((double[]){0,0,0}, (double[]){1e300,1,2}) == -1);
-    SIZE regular = {HUD_WIDTH, HUD_HEIGHT}, scaled = {HUD_WIDTH * 2, HUD_HEIGHT * 2};
+    RECT desktop = {0,0,2560,1440};
+    assert(range_render_dpi(desktop, 0, 150) == 144);
+    assert(range_render_dpi(desktop, 96, 100) == 96);
+    assert(range_render_dpi(desktop, 96, 125.5f) == 120);
+    assert(range_render_dpi(desktop, 96, 200) == 192);
+    assert(range_render_dpi(desktop, 96, 0.1f) == 1);
+    assert(range_render_dpi((RECT){0,0,270,480}, 192, 200) == 144);
+    assert(range_render_dpi((RECT){0,0,640,48}, 192, 1e30f) == 144);
+    SIZE regular = {HUD_WIDTH * 2, HUD_HEIGHT * 2}, scaled = {HUD_WIDTH * 4, HUD_HEIGHT * 4};
     POINT p = range_origin((RECT){0,0,2560,1440}, regular);
     assert(p.x + regular.cx / 2 == 1280 && p.y + regular.cy / 2 == 762);
     p = range_origin((RECT){0,0,3440,1440}, scaled);
     assert(p.x + scaled.cx / 2 == 1720 && p.y + scaled.cy / 2 == 762);
     p = range_origin((RECT){0,0,1280,720}, regular);
     assert(p.x + regular.cx / 2 == 640 && p.y + regular.cy / 2 == 381);
+    p = range_origin((RECT){-200,100,1719,1179}, regular);
+    assert(p.x + regular.cx / 2 == 759 && p.y + regular.cy / 2 == 670);
     /* Verify the real layered presenter without showing or focusing a window. */
     HWND pane = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_LAYERED, L"STATIC", NULL,
                                 WS_POPUP, 0, 0, 0, 0, NULL, NULL, GetModuleHandleW(NULL), NULL);
     assert(pane);
     DistanceHud hud = {0};
-    assert(prepare_hud(&hud, 96, L"Bahnschrift Condensed"));
+    int render_dpi = range_render_dpi(desktop, 96, 150);
+    assert(prepare_hud(&hud, render_dpi, L"Bahnschrift Condensed"));
     assert(present_range(pane, &hud, (POINT){47, 68}, 42));
     HBITMAP cached = hud.bitmap;
     DWORD gdi_objects = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
     for (int i = 0; i < 100; ++i) {
         assert(present_range(pane, &hud, (POINT){47, 68}, -1));
         assert(hud.painted_metres == 42 && GetCurrentObject(hud.dc, OBJ_BITMAP) == hud.empty_bitmap);
-        assert(prepare_hud(&hud, 96, L"Bahnschrift Condensed"));
+        assert(prepare_hud(&hud, render_dpi, L"Bahnschrift Condensed"));
         assert(present_range(pane, &hud, (POINT){47, 68}, 42));
     }
     assert(cached == hud.bitmap && gdi_objects == GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS));
     RECT bounds;
     assert(GetWindowRect(pane, &bounds));
-    assert(bounds.left == 47 && bounds.top == 68 && bounds.right == 47 + HUD_WIDTH && bounds.bottom == 100);
-    for (int dpi = 96; dpi <= 192; dpi += 48) {
-        assert(prepare_hud(&hud, dpi, L"Bahnschrift Condensed"));
-        assert(present_range(pane, &hud, (POINT){47, 68}, INT_MAX - 2));
-        assert(hud.pixels[0] == HUD_BASE_PIXEL);
-        unsigned bright = 0;
-        for (int y = 0; y < hud.size.cy; ++y) {
-            for (int x = 0; x < hud.size.cx; ++x) {
-                DWORD p = hud.pixels[(size_t)y * hud.size.cx + x];
-                unsigned alpha = p >> 24;
-                assert(((p >> 16) & 255) <= alpha && ((p >> 8) & 255) <= alpha && (p & 255) <= alpha);
-                if (alpha > 235) {
-                    assert(x > 0 && x < hud.size.cx - 1);
-                    ++bright;
-                }
+    assert(bounds.left == 47 && bounds.top == 68 && bounds.right == 47 + 270 && bounds.bottom == 68 + 48);
+    const int distances[] = {0, 17, 125, INT_MAX - 2};
+    for (int percent = 100; percent <= 200; percent += 25) {
+        for (int dpi = 96; dpi <= 192; dpi += 24) {
+            render_dpi = range_render_dpi(desktop, dpi, percent);
+            assert(render_dpi == MulDiv(dpi, percent, 100));
+            assert(prepare_hud(&hud, render_dpi, L"Bahnschrift Condensed"));
+            for (size_t i = 0; i < ARRAYSIZE(distances); ++i) {
+                assert(present_range(pane, &hud, (POINT){47, 68}, distances[i]));
+                assert_centred_readout(&hud);
             }
         }
-        assert(bright);
     }
     assert(!IsWindowVisible(pane));
     free_hud(&hud);

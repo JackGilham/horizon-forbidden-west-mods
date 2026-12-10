@@ -13,6 +13,7 @@
 static uintptr_t (*stock_focus_update)(BYTE *, void *);
 static BYTE *(*local_player)(int);
 static BYTE *weak_locks;
+static float range_size_percent; /* Set before the presenter starts. */
 static HANDLE changed;
 static volatile LONG stopping;
 /* Zero means outside full Focus. An active sample includes the update tick and
@@ -168,9 +169,7 @@ static DWORD WINAPI distance_thread(void *unused)
                 owner = game;
                 shown = -2;
             }
-            int dpi = (int)GetDpiForWindow(game);
-            if (!dpi) dpi = 96;
-            dpi = max(1, min(dpi, min(client.right * 96 / HUD_WIDTH, client.bottom * 96 / HUD_HEIGHT)));
+            int dpi = range_render_dpi(client, GetDpiForWindow(game), range_size_percent);
             BOOL resized = dpi != hud.dpi;
             BOOL placed = window && prepare_hud(&hud, dpi, face);
             POINT at = range_origin(client, hud.size);
@@ -207,7 +206,7 @@ done:
     return 0;
 }
 
-void install_focus_distance(BYTE *image)
+void install_focus_distance(BYTE *image, float size_percent)
 {
     static const BYTE entry[] = {0x48,0x8b,0xc4,0x55,0x41,0x57,0x48,0x8d,0x68,0xd8,0x48,0x81,0xec,0x18,1,0,0};
     BYTE *update = image + 0x106c170;
@@ -218,6 +217,7 @@ void install_focus_distance(BYTE *image)
     if (MH_CreateHook(update, update_focus, (void **)&stock_focus_update) != MH_OK) return;
     local_player = (void *)(image + 0x9164b0);
     weak_locks = (BYTE *)((uintptr_t)(image + 0x234e9ff) & ~(uintptr_t)63);
+    range_size_percent = size_percent;
     changed = CreateEventW(NULL, FALSE, FALSE, NULL);
     HANDLE worker = changed ? CreateThread(NULL, 0, distance_thread, NULL, 0, NULL) : NULL;
     if (worker && MH_EnableHook(update) == MH_OK) {

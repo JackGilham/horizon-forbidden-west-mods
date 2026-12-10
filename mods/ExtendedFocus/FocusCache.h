@@ -1,0 +1,10 @@
+#ifndef EXTENDED_FOCUS_CACHE_H
+#define EXTENDED_FOCUS_CACHE_H
+static const BYTE cache_id[16] = {0xd0,0xb0,0xab,0xb2,0x5d,0x47,0x45,0x98,0xaf,0xb9,0xba,0x98,0xa8,0xdd,0xe0,0xc2};
+static BOOL remaining_cache_loot(BYTE *loot, void (*query)(BYTE *, BYTE *))
+{
+    BYTE answer[0x18] = {0};
+    query(loot, answer);
+    return answer[0x11] != 0;
+}
+#endif

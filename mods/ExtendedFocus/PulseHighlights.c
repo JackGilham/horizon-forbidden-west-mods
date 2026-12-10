@@ -9,6 +9,10 @@
 
 typedef BYTE *Object;
 typedef struct { BYTE bytes[16]; } Id;
+static const Id wildlife __attribute__((used)) = {{0x4e,0x1b,0x95,0x47,0x4b,0xd2,0x44,0xa3,
+                                                  0x92,0xbc,0xc5,0xe1,0xba,0xe5,0x38,0x1d}};
+#include "PulseTrigger.h"
+#include "PulseStockWrites.h"
 typedef struct { int length, capacity; const int *values; } IndexArray;
 typedef struct { const void *slots; int used, capacity; } ScanMap;
 typedef struct { Object part; uintptr_t reserved; ScanMap models; DWORD occupied, padding; } ScanPart;
@@ -31,6 +35,7 @@ _Static_assert(sizeof(LayerState) == 24 && sizeof(GraphEntry) == 24 && sizeof(Sc
 
 static struct {
     Object (*component)(Object components, Object type);
+    Object (*player)(int index);
     int (*tagged)(Object tags, const Id *id);
     BYTE (*dead)(Object entity);
     void (*request_update)(Object entity);
@@ -45,17 +50,16 @@ static struct {
     void (*apply_layer)(Object rep, const char **name, const LayerState *state);
     void (*link)(WeakEntity *);
     void (*unlink)(WeakEntity *);
-    Object focus, material, robot_catalog, robot_state;
+    Object focus, player_focus, material, robot_catalog, robot_state;
     RegisterGraphs register_graphs;
     float seconds;
 } game;
 
-static const Id wildlife = {{0x4e,0x1b,0x95,0x47,0x4b,0xd2,0x44,0xa3,
-                             0x92,0xbc,0xc5,0xe1,0xba,0xe5,0x38,0x1d}};
 static const Id whole_body;
 static Object ptr(Object object, size_t off) { return *(Object *)(object + off); }
 static BOOL equal_id(const Id *a, const Id *b) { return !memcmp(a, b, sizeof *a); }
 static Object component(Object entity, Object type) { return game.component(entity + 0xa0, type); }
+#include "WildlifeOutline.h"
 enum { BUCKETS = 256, WAYS = 8 };
 typedef struct { Id owner, id; int index; BOOL manual; } Mesh;
 typedef struct { LONG refs; size_t count, capacity; Mesh meshes[]; } Selection;
@@ -115,7 +119,7 @@ static BOOL valid_map(const ScanMap *map)
 /* Focus builds this registry from the current scan definition, part display
    conditions, destructibility state and the root and attached models. A body
    description can appear with an empty index array. It has no component mesh. */
-static BOOL collect_parts(Object entity, Object focus, Selection **out)
+static BOOL collect_parts(Object entity, Object focus, const Id *new_tag, Selection **out)
 {
     const ScanMap *map = (const ScanMap *)(focus + 0x80);
     if (!valid_map(map))
@@ -140,10 +144,12 @@ static BOOL collect_parts(Object entity, Object focus, Selection **out)
                 continue;
             if (manual == -1) {
                 manual = FALSE;
-                if (*(int *)(focus + 0x110)) {
+                if (new_tag || *(int *)(focus + 0x110)) {
                     PartTag get_tag = (*(PartTag **)part->part)[4];
                     Id tag;
-                    manual = game.tagged(focus + 0x108, get_tag(part->part, &tag)) >= 0;
+                    const Id *id = get_tag(part->part, &tag);
+                    manual = (new_tag && equal_id(id, new_tag)) ||
+                             (*(int *)(focus + 0x110) && game.tagged(focus + 0x108, id) >= 0);
                 }
             }
             int count = *(int *)(model + 0x58);
@@ -161,34 +167,69 @@ static BOOL collect_parts(Object entity, Object focus, Selection **out)
     return TRUE;
 }
 
-static Selection *select_target(Object entity, BOOL *pending)
+enum TargetState { NotTarget, NativeVisual, WaitingForModel, WaitingForParts, Drawable };
+typedef struct {
+    Object focus;
+    BOOL animal;
+    enum TargetState state;
+    const Id *new_tag;
+} PulseTarget;
+
+static PulseTarget inspect_target(Object entity)
 {
-    *pending = FALSE;
+    PulseTarget t = {0};
     if (!entity || game.dead(entity) || (*(DWORD *)(entity + 0x98) & 0xa0000000))
-        return NULL;
-    Object focus = component(entity, game.focus);
-    if (!focus || ptr(focus, 0x48) != entity || focus[0x5f] || focus[0x60] || focus[0x61])
-        return NULL;
+        return t;
+    t.focus = component(entity, game.focus);
+    if (!t.focus || ptr(t.focus, 0x48) != entity)
+        return t;
+    Object settings = ptr(t.focus, 0x30);
+    t.animal = settings && equal_id((const Id *)(settings + 8), &wildlife);
+    if (!t.animal && !component(entity, game.robot_catalog) && !component(entity, game.robot_state))
+        return t;
+    /* The local FocusComponent distinguishes a live scan from target flags
+       still being cleared after exit. Keep manual wildlife tags independent. */
+    Object player = game.player ? game.player(0) : NULL;
+    Object actor = player ? ptr(player, 0x48) : NULL;
+    Object scanner = actor ? component(actor, game.player_focus) : NULL;
+    int player_mode = scanner && ptr(scanner, 0x48) == actor ? scanner[0x164] : -1;
+    BOOL scan_flags = t.focus[0x5f] || t.focus[0x60] || t.focus[0x61] ||
+                      (t.animal && t.focus[0x5b]);
+    if ((t.animal && t.focus[0x5a]) || player_mode >= 4 ||
+        (scan_flags && (player_mode < 0 || player_mode > 1)))
+        t.state = NativeVisual;
+    else if (!ptr(entity, 0xc8))
+        t.state = WaitingForModel;
+    else if (!t.animal && (t.focus[0x58] || t.focus[0x59]))
+        t.state = WaitingForParts;
+    else
+        t.state = Drawable;
+    return t;
+}
+
+static Selection *select_target(Object entity, PulseTarget *target)
+{
     Selection *s = NULL;
-    Object settings = ptr(focus, 0x30);
-    if (settings && equal_id((const Id *)(settings + 8), &wildlife)) {
-        if (!focus[0x5a] && !focus[0x5b] && ptr(entity, 0xc8))
-            add_mesh(&s, (Mesh){*(Id *)(entity + 8), whole_body, -1, FALSE});
+    if (target->state != Drawable)
+        return NULL;
+    if (target->animal) {
+        if (!add_mesh(&s, (Mesh){*(Id *)(entity + 8), whole_body, -1, FALSE}))
+            target->state = WaitingForModel;
         return s;
     }
-    if (!component(entity, game.robot_catalog) && !component(entity, game.robot_state))
-        return NULL;
     /* A native update rebuilds the registry and also syncs attached Focus
        components. Let it finish both steps before starting our visual. */
+    Object focus = target->focus;
     SRWLOCK *lock = (SRWLOCK *)(focus + 0x78);
-    if (focus[0x58] || focus[0x59] || !TryAcquireSRWLockShared(lock)) {
-        *pending = TRUE;
+    if (!TryAcquireSRWLockShared(lock)) {
+        target->state = WaitingForParts;
         return NULL;
     }
-    BOOL complete = collect_parts(entity, focus, &s);
+    BOOL complete = collect_parts(entity, focus, target->new_tag, &s);
     ReleaseSRWLockShared(lock);
     if (!complete || !s) {
         release_selection(s);
+        target->state = WaitingForParts;
         return NULL;
     }
 
@@ -200,41 +241,47 @@ static Selection *select_target(Object entity, BOOL *pending)
         Mesh m = s->meshes[i++];
         while (i < s->count && !compare_mesh(&m, &s->meshes[i]))
             m.manual |= s->meshes[i++].manual;
-        if (!m.manual)
-            s->meshes[kept++] = m;
+        s->meshes[kept++] = m;
     }
     s->count = kept;
-    if (!kept) {
-        release_selection(s);
-        return NULL;
-    }
     return s;
 }
 
-/* This is called by the stock render scheduler. The render flag is a temporary
-   view of the game's layer settings. All persistent whole/part overrides stay
-   owned by the game, including changes made during a ping. */
+/* The render queue retains game strings. Carry the physical mesh ID through
+   the queue so a replacement at the same index cannot receive an old pulse. */
+static void mesh_id_text(char text[33], const Id *id)
+{
+    static const char digits[] = "0123456789abcdef";
+    for (size_t i = 0; i < sizeof id->bytes; ++i) {
+        text[2*i] = digits[id->bytes[i] >> 4];
+        text[2*i+1] = digits[id->bytes[i] & 15];
+    }
+    text[32] = 0;
+}
+
+static void apply_mesh_layer(Object rep, int index, BYTE enabled)
+{
+    LayerPart part = {index, enabled, {0}};
+    LayerState view = {.length = 1, .capacity = 1, .parts = &part};
+    game.apply_layer(rep, &game.focus_layer, &view);
+}
+
+/* The render scheduler applies a temporary view of the live stock layer. */
 static void render_highlight(Object rep, const char **name, int index, BYTE on)
 {
     Object actor = ptr(rep, 0x28);
-    if (!actor || *(int *)(actor + 0x1ac))
+    if (!actor || *(int *)(actor + 0x1ac) || !name || !*name || !game.focus_layer)
         return;
-    /* The scheduler retains the string until execution. A concrete mesh may
-       have changed underneath an index between the simulation and render jobs. */
     Object model = ptr(actor, 0x90);
-    if (!name || !*name || !game.focus_layer)
-        return;
+    Object slots = model ? ptr(model, 0x48) : NULL;
+    int count = slots ? *(int *)(model + 0x40) : 0;
     if (index >= 0) {
-        if (!model || index >= *(int *)(model + 0x40) || !ptr(model, 0x48))
-            return;
-        Object source = ptr(ptr(model, 0x48) + (size_t)index * 0x1a0, 0);
-        if (!source)
-            return;
-        const BYTE *id = source + 0xd0;
-        static const char digits[] = "0123456789abcdef";
-        for (int i = 0; i < 16; ++i)
-            if ((*name)[2*i] != digits[id[i] >> 4] || (*name)[2*i+1] != digits[id[i] & 15])
-                return;
+        if (index >= count) return;
+        Object source = ptr(slots + (size_t)index * 0x1a0, 0);
+        if (!source) return;
+        char expected[33];
+        mesh_id_text(expected, (const Id *)(source + 0xd0));
+        if (strcmp(*name, expected)) return;
     }
     const LayerState *stock = NULL;
     Object entries = ptr(rep, 0x38);
@@ -246,22 +293,18 @@ static void render_highlight(Object rep, const char **name, int index, BYTE on)
             break;
         }
     }
-    if (!stock || (index == -1 && !stock->whole))
-        return;
+    if (!stock) return;
     if (index == -1) {
-        LayerState view = {.whole = on ? 1 : stock->whole};
-        game.apply_layer(rep, &game.focus_layer, &view);
-        /* The native layer applies whole first, then explicit mesh exceptions.
-           Validate each index against the current rendered model after LOD changes. */
-        if (model && ptr(model, 0x48) && stock->parts) {
-            const int count = *(int *)(model + 0x40);
-            for (int i = 0; i < stock->length; ++i) {
-                LayerPart *part = &stock->parts[i];
-                if (part->index >= 0 && part->index < count) {
-                    LayerState exception = {.length = 1, .capacity = 1, .parts = part};
-                    game.apply_layer(rep, &game.focus_layer, &exception);
-                }
-            }
+        if (stock->whole) {
+            LayerState view = {.whole = (on || stock->whole == 1) ? 1 : 2};
+            game.apply_layer(rep, &game.focus_layer, &view);
+        }
+        /* Full Focus can leave individual meshes disabled. Restore each
+           authored override from the current stock table when the pulse ends. */
+        for (int i = 0; stock->parts && i < stock->length; ++i) {
+            const LayerPart *part = &stock->parts[i];
+            if (part->index >= 0 && part->index < count)
+                apply_mesh_layer(rep, part->index, on || part->enabled);
         }
         return;
     }
@@ -270,29 +313,37 @@ static void render_highlight(Object rep, const char **name, int index, BYTE on)
        and let the shader scalar carry the pulse. */
     BOOL defined = stock->whole != 0;
     BYTE enabled = stock->whole == 1;
-    for (int i = 0; i < stock->length; ++i)
+    for (int i = 0; stock->parts && i < stock->length; ++i)
         if (stock->parts[i].index == index) {
             defined = TRUE;
             enabled = stock->parts[i].enabled;
             break;
         }
-    if (!defined)
-        return;
-    if (on)
-        enabled = TRUE;
-    LayerPart part = {index, enabled, {0}};
-    LayerState view = {.length = 1, .capacity = 1, .parts = &part};
-    game.apply_layer(rep, &game.focus_layer, &view);
+    if (defined) apply_mesh_layer(rep, index, on || enabled);
 }
 
-enum DrawAction { HIDE, SHOW, REFRESH };
-static void draw(Object root, Object graph, const Selection *s, enum DrawAction action, double seconds)
+static void queue_layer(Object layers, const LayerCommand *cmd, const Mesh *mesh, BYTE on)
 {
-    BYTE on = action != HIDE;
+    if (mesh->index < 0) {
+        game.render_command(layers, cmd, &game.focus_layer, &mesh->index, &on);
+        return;
+    }
+    char text[33];
+    mesh_id_text(text, &mesh->id);
+    const char *token;
+    game.make_string(&token, text);
+    game.render_command(layers, cmd, &token, &mesh->index, &on);
+    game.drop_string(&token);
+}
+
+enum DrawAction { ShowPulse, RemoveMissing, EndPulse, YieldToNative };
+static void draw(Object root, Object graph, const Selection *s, enum DrawAction action,
+                 const Selection *current, double seconds)
+{
+    BYTE on = action == ShowPulse;
     static const LayerCommand cmd = {render_highlight, 0};
     const char **name = (const char **)(graph + 0x58);
-    if (!*name || strcmp(*name, "FocusHighlight"))
-        return;
+    if (!s || !*name || strcmp(*name, "FocusHighlight")) return;
     Object entity = NULL, layers = NULL, model = NULL, parts = NULL;
     int count = 0;
     for (size_t i = 0; i < s->count; ++i) {
@@ -303,27 +354,18 @@ static void draw(Object root, Object graph, const Selection *s, enum DrawAction 
             parts = model ? ptr(model, 0x60) : NULL;
             count = model ? *(int *)(model + 0x58) : 0;
         }
-        if (!model || (action == REFRESH && entity == root))
-            continue;
         const Mesh *mesh = &s->meshes[i];
-        if (mesh->index >= 0 && (mesh->index >= count || !parts ||
-            !equal_id((const Id *)(parts + (size_t)mesh->index * 0x140 + 0xd0), &mesh->id)))
+        if (mesh->manual)
             continue;
-        if (action != REFRESH && layers && mesh->index == -1) {
-            game.render_command(layers, &cmd, name, &mesh->index, &on);
-        } else if (action != REFRESH && layers) {
-            static const char digits[] = "0123456789abcdef";
-            char text[33];
-            for (int n = 0; n < 16; ++n) {
-                text[2*n] = digits[mesh->id.bytes[n] >> 4];
-                text[2*n+1] = digits[mesh->id.bytes[n] & 15];
-            }
-            text[32] = 0;
-            const char *token;
-            game.make_string(&token, text);
-            game.render_command(layers, &cmd, &token, &mesh->index, &on);
-            game.drop_string(&token);
+        if (!model || (mesh->index >= 0 && (mesh->index >= count || !parts ||
+            !equal_id((const Id *)(parts + (size_t)mesh->index * 0x140 + 0xd0), &mesh->id)))) {
+            continue;
         }
+        const Mesh *now = current ? bsearch(mesh, current->meshes, current->count, sizeof *mesh, compare_mesh) : NULL;
+        if (now && !equal_id(&mesh->id, &now->id)) now = NULL;
+        if (action == RemoveMissing && now && !now->manual) continue;
+        if (layers) queue_layer(layers, &cmd, mesh, on);
+        if (action == YieldToNative || (now && now->manual)) continue;
         game.shader(entity, "ComponentsHighlight", on ? 1.0f : 0.0f, 0, NULL, &mesh->id);
         if (on && entity != root) {
             /* A detachable child can leave the root's hierarchy while lit.
@@ -334,9 +376,23 @@ static void draw(Object root, Object graph, const Selection *s, enum DrawAction 
     }
 }
 
-typedef struct { WeakEntity weak; Object frame, last_target; double left; Selection *selection; } ActivePulse;
+typedef struct ActivePulse {
+    WeakEntity weak;
+    Object frame, last_target, replay_entity;
+    struct ActivePulse *replay_next;
+    double left;
+    enum TargetState state;
+    BOOL waiting_for_untag;
+    BOOL recheck_parts;
+    unsigned visuals;
+    Selection *selection;
+} ActivePulse;
 typedef struct { SRWLOCK lock; ActivePulse slots[WAYS]; } Bucket;
 static Bucket active[BUCKETS];
+#include "WildlifeReplayOwners.h"
+#include "WildlifeShaderReplay.h"
+static BOOL wildlife_replay_installed;
+
 static Bucket *bucket_for(Object frame)
 {
     uintptr_t bits = (uintptr_t)frame >> 4;
@@ -371,139 +427,210 @@ static void finish_invalidation(Object old_target)
     ReleaseSRWLockShared(lock);
 }
 
-static BOOL advance_pulse(Object entity, Object graph, Object frame, float delta, BOOL cancel);
+enum PulseChange { WaveArrival, TimerTick, NativeWrite, OwnershipChange, PartTagChange, EntityDeath };
 
-static BOOL begin_pulse(Object entity, Object graph, Object frame, BOOL new_ping)
+static void start_slot(ActivePulse *slot, Object entity, Object frame)
 {
-    BOOL pending;
-    double seconds = game.seconds;
-    Selection *next = select_target(entity, &pending), *previous = NULL;
-    if (!next && !pending)
-        return advance_pulse(entity, graph, frame, 0, TRUE);
-    Bucket *bucket = bucket_for(frame);
-    AcquireSRWLockExclusive(&bucket->lock);
-    ActivePulse *slot = find_slot(bucket, frame, entity, new_ping);
-    if (slot) {
-        if (slot->weak.target) {
-            previous = slot->selection;
-        } else {
-            release_selection(slot->selection);
-            if (slot->last_target)
-                finish_invalidation(slot->last_target);
-            __atomic_store_n(&slot->frame, frame, __ATOMIC_RELEASE);
-            slot->last_target = entity + 0x20;
-            slot->weak.next = slot->weak.previous = NULL;
-            slot->weak.self = &slot->weak;
-            __atomic_store_n(&slot->weak.target, entity + 0x20, __ATOMIC_RELEASE);
-            game.link(&slot->weak);
-        }
-        if (next)
-            InterlockedIncrement(&next->refs);
-        slot->selection = next;
-        if (new_ping)
-            slot->left = game.seconds;
-        seconds = slot->left;
-    }
-    ReleaseSRWLockExclusive(&bucket->lock);
-    if (slot) {
-        game.request_update(entity);
-        BOOL same = previous && next && previous->count == next->count &&
-                    !memcmp(previous->meshes, next->meshes, next->count * sizeof(Mesh));
-        if (!same) {
-            if (previous)
-                draw(entity, graph, previous, HIDE, 0);
-            if (next)
-                draw(entity, graph, next, SHOW, seconds);
-        } else if (new_ping) {
-            draw(entity, graph, next, REFRESH, seconds);
-        }
-    }
-    release_selection(previous);
-    release_selection(next);
-    return slot != NULL;
+    /* A streamed-out graph can leave its former owner entry behind. Remove
+       it before publishing a weak target, even if the address was reused. */
+    wildlife_replay_end(slot);
+    release_selection(slot->selection);
+    slot->selection = NULL;
+    if (slot->last_target)
+        finish_invalidation(slot->last_target);
+    __atomic_store_n(&slot->frame, frame, __ATOMIC_RELEASE);
+    slot->last_target = entity + 0x20;
+    slot->weak.next = slot->weak.previous = NULL;
+    slot->weak.self = &slot->weak;
+    slot->state = NotTarget;
+    slot->recheck_parts = FALSE;
+    __atomic_store_n(&slot->waiting_for_untag, FALSE, __ATOMIC_RELEASE);
+    __atomic_store_n(&slot->weak.target, entity + 0x20, __ATOMIC_RELEASE);
+    game.link(&slot->weak);
 }
 
-static BOOL advance_pulse(Object entity, Object graph, Object frame, float delta, BOOL cancel)
+/* A slot owns the remaining gameplay time even while the native scan owns
+   every visual. An ownership change never extends a slot or creates a new one. */
+static BOOL update_pulse(Object entity, Object graph, Object frame, enum PulseChange why, float delta, const Id *new_tag)
 {
-    if (!entity)
-        return FALSE;
+    if (!entity) return FALSE;
     Bucket *bucket = bucket_for(frame);
-    if (!find_slot(bucket, frame, entity, FALSE))
-        return FALSE;
-    Selection *ended = NULL;
-    BOOL finished = FALSE, retry = FALSE;
+    BOOL arrival = why == WaveArrival;
+    if (!arrival && !find_slot(bucket, frame, entity, FALSE)) return FALSE;
+    PulseTarget t = inspect_target(entity);
+    t.new_tag = new_tag;
     AcquireSRWLockExclusive(&bucket->lock);
-    ActivePulse *slot = find_slot(bucket, frame, entity, FALSE);
-    if (slot && (cancel || (isfinite(delta) && delta > 0 && (slot->left -= delta) <= 0))) {
-        finished = TRUE;
-        ended = slot->selection;
+    ActivePulse *slot = find_slot(bucket, frame, entity, arrival && t.state != NotTarget);
+    if (!slot) {
+        ReleaseSRWLockExclusive(&bucket->lock);
+        return FALSE;
+    }
+    if (!slot->weak.target) start_slot(slot, entity, frame);
+    BOOL already_expired = slot->left <= 0;
+    if (arrival) {
+        slot->left = game.seconds;
+        __atomic_store_n(&slot->waiting_for_untag, FALSE, __ATOMIC_RELEASE);
+    }
+    else if (delta > 0 && isfinite(delta)) slot->left -= delta;
+    slot->left = fmax(0.0, slot->left);
+    double left = slot->left;
+    BOOL expired = left == 0, invalid = why == EntityDeath || t.state == NotTarget;
+    enum TargetState before = slot->state;
+    BOOL waiting_for_tag = expired && t.animal && t.focus[0x5a];
+    if (!invalid && !slot->recheck_parts && why == TimerTick && before == t.state &&
+        (!expired || (already_expired && slot->selection && t.state != Drawable &&
+                      waiting_for_tag == slot->waiting_for_untag)) &&
+        (t.state != Drawable || slot->selection)) {
+        BOOL wake = !slot->waiting_for_untag;
+        ReleaseSRWLockExclusive(&bucket->lock);
+        if (wake) game.request_update(entity);
+        return FALSE;
+    }
+    Selection *old = slot->selection, *next = NULL;
+    BOOL resample = t.state == Drawable && (before != Drawable || arrival || why == OwnershipChange ||
+                                            why == PartTagChange || slot->recheck_parts ||
+                                            (expired && *(int *)(t.focus + 0x110)));
+    if (resample) next = select_target(entity, &t);
+    BOOL wait = t.state == WaitingForModel || t.state == WaitingForParts;
+    if ((wait || t.state == NativeVisual || (!resample && t.state == Drawable)) && old) {
+        /* Retain previously lit meshes while the game owns their appearance
+           or is rebuilding its registry. After expiry they are cleanup only. */
+        next = old;
+        InterlockedIncrement(&next->refs);
+    }
+    BOOL end = invalid || (expired && (!old || t.state == Drawable));
+    BOOL redraw = !end && !expired && t.state == Drawable &&
+                  (arrival || resample || why == NativeWrite);
+    BOOL show_outline = redraw && t.animal && (arrival || resample);
+    BOOL yield_visual = t.state == NativeVisual && before != NativeVisual && old;
+    BOOL dormant = !end && waiting_for_tag;
+    BOOL refresh_replay = FALSE;
+    if (end || expired || t.state != Drawable || !t.animal || !next) {
+        /* Normal expiry writes the whole scalar and queues a shader replay.
+           A handoff to native visuals deliberately skips that write. */
+        refresh_replay = slot->replay_entity && (invalid || t.state != Drawable || !t.animal || !next);
+        wildlife_replay_end(slot);
+    } else if (wildlife_replay_installed && !slot->replay_entity) {
+        wildlife_replay_begin(slot, entity);
+    }
+    __atomic_store_n(&slot->waiting_for_untag, dormant, __ATOMIC_RELEASE);
+    if (end) {
         slot->selection = NULL;
         game.unlink(&slot->weak);
         __atomic_store_n(&slot->weak.target, NULL, __ATOMIC_RELEASE);
         slot->last_target = NULL;
-    } else if (slot && !slot->selection && delta > 0) {
-        retry = TRUE;
+    } else {
+        slot->selection = next;
+        if (next) InterlockedIncrement(&next->refs);
     }
+    slot->state = t.state;
+    slot->recheck_parts = why == PartTagChange;
     ReleaseSRWLockExclusive(&bucket->lock);
-    if (ended) {
-        draw(entity, graph, ended, HIDE, 0);
-        release_selection(ended);
+    if (refresh_replay) refresh_wildlife_replay(entity);
+    if (end || yield_visual) {
+        draw(entity, graph, old, t.state == NativeVisual ? YieldToNative : EndPulse, next, 0);
+    } else if (redraw) {
+        if (show_outline)
+            show_wildlife_outline(entity, t.focus, (float)left);
+        if (old && old != next) draw(entity, graph, old, RemoveMissing, next, 0);
+        draw(entity, graph, next, ShowPulse, NULL, left);
     }
-    if (finished)
-        return TRUE;
-    if (retry) {
-        begin_pulse(entity, graph, frame, FALSE);
-        return !find_slot(bucket, frame, entity, FALSE);
-    }
-    if (slot && delta > 0)
-        game.request_update(entity);
-    return FALSE;
+    release_selection(old); /* transferred from the slot */
+    release_selection(next);
+    if (!end && !dormant) game.request_update(entity);
+    return arrival || end;
 }
 
 enum Event { PULSE, TICK, TAG, SCAN, PART_SCAN, PART_TAG, DEATH, EVENT_COUNT };
 static GraphEvent originals[EVENT_COUNT];
 typedef void (*EventQuery)(BYTE *, Object);
+#include "ObjectPulse.h"
 static EventQuery original_query;
 static void on_query(BYTE *subscriptions, Object frame)
 {
     original_query(subscriptions, frame);
-    if (!subscriptions[4] && find_slot(bucket_for(frame), frame, NULL, FALSE))
-        subscriptions[4] = 1;
+    if (!subscriptions[4]) {
+        ActivePulse *slot = find_slot(bucket_for(frame), frame, NULL, FALSE);
+        if (slot && !__atomic_load_n(&slot->waiting_for_untag, __ATOMIC_ACQUIRE)) subscriptions[4] = 1;
+    }
 }
 
 static BYTE on_pulse(Object event, Object context, Object frame, Object graph)
 {
     BYTE result = originals[PULSE](event, context, frame, graph);
-    BOOL active_now = begin_pulse(ptr(event, 0), graph, frame, TRUE);
+    BOOL active_now = update_pulse(ptr(event, 0), graph, frame, WaveArrival, 0, NULL);
     return result || active_now;
+}
+
+static BOOL matches_pulse_mesh(void *context, const BYTE *id)
+{
+    const Selection *s = context;
+    if (!s) return FALSE;
+    BOOL whole = !id || equal_id((const Id *)id, &whole_body);
+    for (size_t i = 0; i < s->count; ++i)
+        if (!s->meshes[i].manual && (whole || equal_id((const Id *)id, &s->meshes[i].id)))
+            return TRUE;
+    return FALSE;
 }
 
 static BYTE on_tick(Object event, Object context, Object frame, Object graph)
 {
-    BOOL expired = advance_pulse(ptr(event, 0), graph, frame, *(float *)(event + 8), FALSE);
+    Object entity = ptr(event, 0);
+    Bucket *bucket = bucket_for(frame);
+    if (!entity || !find_slot(bucket, frame, entity, FALSE))
+        return originals[TICK](event, context, frame, graph);
+    AcquireSRWLockShared(&bucket->lock);
+    ActivePulse *slot = find_slot(bucket, frame, entity, FALSE);
+    float delta = *(float *)(event + 8);
+    BOOL last_tick = slot && isfinite(delta) && delta > 0 && delta >= slot->left;
+    Selection *shown = !last_tick && slot && slot->state == Drawable && slot->left > 0 ? slot->selection : NULL;
+    if (shown) InterlockedIncrement(&shown->refs);
+    ReleaseSRWLockShared(&bucket->lock);
+    if (last_tick) {
+        /* Let a native fade installed on the expiry tick have the final write. */
+        BOOL expired = update_pulse(entity, graph, frame, TimerTick, delta, NULL);
+        BYTE result = originals[TICK](event, context, frame, graph);
+        return result || expired;
+    }
+    PulseStockWriteScope scope;
+    begin_pulse_stock_writes(&scope, entity);
+    scope.matches = matches_pulse_mesh;
+    scope.context = shown;
     BYTE result = originals[TICK](event, context, frame, graph);
+    BOOL wrote = end_pulse_stock_writes(&scope);
+    release_selection(shown);
+    BOOL expired = update_pulse(entity, graph, frame, wrote ? NativeWrite : TimerTick, delta, NULL);
     return result || expired;
 }
 
-static BYTE relinquish(enum Event kind, Object event, Object context, Object frame, Object graph)
+static BYTE on_ownership(enum Event kind, Object event, Object context, Object frame, Object graph)
 {
-    BOOL ended = advance_pulse(ptr(event, kind == DEATH ? 8 : 0), graph, frame, 0, TRUE);
+    Object entity = ptr(event, 0);
     BYTE result = originals[kind](event, context, frame, graph);
-    return result || ended;
+    if (entity && find_slot(bucket_for(frame), frame, entity, FALSE)) {
+        const Id *new_tag = kind == PART_TAG && event[24] ? (const Id *)(event + 8) : NULL;
+        update_pulse(entity, graph, frame, kind == PART_TAG ? PartTagChange : OwnershipChange, 0, new_tag);
+    }
+    return result;
 }
 
 #define HANDOFF(name, kind) \
     static BYTE name(Object event, Object context, Object frame, Object graph) \
-    { return relinquish(kind, event, context, frame, graph); }
+    { return on_ownership(kind, event, context, frame, graph); }
 HANDOFF(on_tag, TAG)
 HANDOFF(on_scan, SCAN)
 HANDOFF(on_part_scan, PART_SCAN)
 HANDOFF(on_part_tag, PART_TAG)
-HANDOFF(on_death, DEATH)
 
-/* The registered table is a sorted set of identifier/function pairs. Wrap only
-   the seven FocusCharacters events of the shipped script library. The library
-   and all other subscribers retain their original registration and callbacks. */
+static BYTE on_death(Object event, Object context, Object frame, Object graph)
+{
+    BOOL ended = update_pulse(ptr(event, 8), graph, frame, EntityDeath, 0, NULL);
+    BYTE result = originals[DEATH](event, context, frame, graph);
+    return result || ended;
+}
+
+/* FocusCharacters and FocusObjects each have their own event and subscription
+   entries in the shipped library. Other subscribers receive the stock table entries. */
 static const struct {
     unsigned entry, rva;
     uint64_t key[2];
@@ -530,13 +657,15 @@ static const GraphEntry *wrap_focus_table(const GraphEntry *table, int count, Ob
     const uint64_t query_key[] = {0xdf6782625f29126bULL, 0x47afbeb2de9e9074ULL};
     const unsigned query_slot = 46337;
     if (memcmp(&table[query_slot].key, query_key, sizeof query_key) ||
-        (Object)table[query_slot].call != base + 0x4eeff4a)
+        (Object)table[query_slot].call != base + 0x4eeff4a) {
         return table;
+    }
     for (int i = 0; i < EVENT_COUNT; ++i) {
         const GraphEntry *e = &table[events[i].entry];
         if (memcmp(&e->key, events[i].key, sizeof e->key) ||
-            (Object)e->call != base + events[i].rva)
+            (Object)e->call != base + events[i].rva) {
             return table;
+        }
     }
     AcquireSRWLockExclusive(&registration_lock);
     if (!wrapped) {
@@ -551,7 +680,10 @@ static const GraphEntry *wrap_focus_table(const GraphEntry *table, int count, Ob
             }
             original_query = (EventQuery)copy[query_slot].call;
             copy[query_slot].call = (void *)on_query;
+            init_diamond_script_api(base);
+            wrap_object_events(copy, base);
             game.make_string(&game.focus_layer, "FocusHighlight");
+            install_pulse_stock_writes(base);
             script_base = base;
             wrapped = copy;
         }
@@ -569,14 +701,21 @@ static BYTE register_graphs(const GraphEntry *entries, int count, uintptr_t cont
     return game.register_graphs(entries, count, context);
 }
 
-void enable_pulse_highlights(BYTE *image, float seconds)
+void enable_pulse_highlights(BYTE *image, float seconds, float land_range, float water_range)
 {
     static const BYTE prologue[] = {0x48,0x83,0xec,0x18,0x41,0x0f,0xb6,0xc0,0x83,0xe0,0x01};
     Object registration = image + 0x6c72d0;
-    if (game.register_graphs || memcmp(registration, prologue, sizeof prologue))
+    if (game.register_graphs) return;
+    if (memcmp(registration, prologue, sizeof prologue)) {
         return;
+    }
     game.seconds = seconds;
+    init_diamond_entity_api(image);
+    object_loot_type = image + 0x21cdc00;
+    object_loot_query = (void *)(image + 0x1116170);
     game.focus = image + 0x21c0020;
+    game.player = (void *)(image + 0x9164b0);
+    game.player_focus = image + 0x21bc370;
     game.material = image + 0x2112aa0;
     game.robot_catalog = image + 0x21b3e40;
     game.robot_state = image + 0x21d2d10;
@@ -590,13 +729,18 @@ void enable_pulse_highlights(BYTE *image, float seconds)
     game.drop_string = (void *)(image + 0x107850);
     game.weak_stripes = (void *)(((uintptr_t)(image + 0x234e9ff)) & ~(uintptr_t)63);
     game.apply_layer = (void *)(image + 0x9f00f0);
+    init_wildlife_outline(image);
     game.link = (void *)(image + 0x11e4f0);
     game.unlink = (void *)(image + 0x11e570);
     MH_STATUS status = MH_Initialize();
-    if (status != MH_OK && status != MH_ERROR_ALREADY_INITIALIZED)
+    if (status != MH_OK && status != MH_ERROR_ALREADY_INITIALIZED) {
         return;
-    if (MH_CreateHook(registration, (LPVOID)register_graphs, (LPVOID *)&game.register_graphs) != MH_OK)
+    }
+    install_pulse_trigger(image, land_range, water_range);
+    wildlife_replay_installed = install_wildlife_replay(image);
+    if (MH_CreateHook(registration, (LPVOID)register_graphs, (LPVOID *)&game.register_graphs) != MH_OK) {
         return;
+    }
     if (MH_EnableHook(registration) != MH_OK) {
         MH_RemoveHook(registration);
         game.register_graphs = NULL;

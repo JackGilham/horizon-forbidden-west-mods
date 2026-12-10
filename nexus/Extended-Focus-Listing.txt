@@ -3,7 +3,7 @@ Nexus upload fields
 Mod name: Extended Focus
 Main file: Extended Focus
 File category: Main files
-Version: 1.3.3
+Version: 1.8.1
 Category: Miscellaneous
 Tags: Gameplay, Quality of Life
 Requirement: Native Loader by ewanhowell5195 — https://www.nexusmods.com/horizonforbiddenwest/mods/223
@@ -11,7 +11,7 @@ Disclosures for the supplied code and description: AI-Generated Content and AI M
 
 Short description
 
-Tap Focus to light up the parts listed in a full machine scan and spot living wildlife. Adjust the highlight duration and tag machines or their patrol paths from up to 125 metres.
+Tap Focus to spot machine parts, wildlife and objects with a native Focus tint. Adjust the highlight duration and tag machines or their patrol paths from up to 125 metres.
 
 Main description (BBCode)
 
@@ -21,15 +21,31 @@ Spot a machine across a clearing and mark its patrol path before moving in. Exte
 
 A quick pulse on land now covers [b]126 metres in 0.6 seconds[/b], up from 87 metres. The tag fade threshold is 126 metres. Underwater, the pulse covers its usual 250 metres in 3 seconds. The new default tag range applies on land and underwater. Targets with individual range or visibility settings still follow their own rules.
 
+[b]Compass waypoint[/b]
+
+Place a waypoint on open ground or on a map icon. Its yellow flag shows the destination's bearing on the compass and stays at the edge when you turn away. To hide it, set [b]Enabled=0[/b] under [CompassWaypoint] and restart the game.
+
 [b]Quick ping[/b]
+
+Quick pings also bring out the native Focus colour on environmental objects such as charging terminals, power units, Pullcaster vents and ancient chests wherever their models support it. Grapple points and deployed Grapple Bolts also show their white Focus diamond for the duration of the ping, even on models without a tint.
 
 Tap Focus near a machine or a living animal. The pulse lights up the parts available in that machine's full Focus scan, including horns, weapons, canisters and weak points. A living animal lights up across its body if it is close enough to render. Ping again to refresh the highlight.
 
 Highlights last five seconds of gameplay by default. To change this, edit [b]HighlightSeconds[/b] in plugins\ExtendedFocus.ini with the game closed. For example, use HighlightSeconds=8 for eight seconds.
 
+You can ping while aiming a Hunter, Warrior or Sharpshot bow or a Spike Thrower. Use your mapped Focus pulse on keyboard or mouse. On controller, click Concentration (R3 by default) to ping and toggle Concentration together. Full Focus stays closed. Set [b]WhileAimingBow=0[/b] under [FocusPing] and restart to restore the usual aiming controls.
+
 [b]Target distance and configuration[/b]
 
 Aim at a highlighted target in full Focus to see its distance from Aloy inside the lower half of the reticle. The readout is intended for borderless or windowed play.
+
+Use the usual Tag button on anything you can select in full Focus, including Metal Flowers. Lootable valuables caches and supply chests can also be selected and tagged. Press Tag again to remove a marker, or empty a tagged cache to clear it. Set [b]Enabled=0[/b] under [ObjectTags] in plugins\ExtendedFocus.ini to restore the original tag targets.
+
+Once a machine scan finishes, hold your mapped [b]Tag Part[/b] control (E by default on keyboard) until the game's hold ring fills. This tags all available parts on that machine and keeps existing tags. A tap still toggles the selected part. The hold prompt disappears when all available parts are tagged and returns if you untag a part.
+
+Manual tags can show a live distance such as [b]45m[/b] even after you leave Focus. To hide these labels, set [b]Enabled=0[/b] under [TagDistances] and restart. They are enabled by default.
+
+To resize it, edit [b]SizePercent[/b] under [Rangefinder] in plugins\ExtendedFocus.ini and restart the game. The default is 150. Use 100 for the original size or 200 for the size in 1.3.4.
 
 With the game closed, open plugins\ExtendedFocus.ini. Set LandRangeMetres and LandTravelSeconds for land pings (126 metres in 0.6 seconds by default), or UnderwaterRangeMetres and UnderwaterTravelSeconds for underwater pings (250 metres in 3 seconds). TagRangeMetres and PatrolPathRangeMetres each default to 125. TagFadeDistanceMetres defaults to 126. Set it above your tag range to see tags throughout that range.
 
@@ -48,6 +64,55 @@ Close the game, disable or remove Extended Focus in Vortex, and deploy. For a ma
 [b]Credits[/b]
 
 OpenAI Codex generated the plug-in code and documentation. [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] by ewanhowell5195.
+
+Changelog for 1.8.1
+
+Quick pings now show the white Focus diamond above grapple points and deployed Grapple Bolts. A second ping refreshes the timer.
+
+Changelog for 1.8.0
+
+Quick pings light up environmental models with a native Focus tint, including charging terminals, power units and Pullcaster vents. Some grapple points and ancient chests only have a Focus icon. Pinging those variants adds no colour or marker.
+
+Changelog for 1.7.0
+
+The compass now shows the yellow flag for your custom map waypoint.
+
+Changelog for 1.6.7
+
+Quick pings can light wildlife again after its full Focus highlight fades. Repeated pings refresh the highlight, and manually tagged machine parts keep their native glow when the pulse ends.
+
+Changelog for 1.6.1
+
+Tag All Parts now appears only when the scanned machine has a part left to tag. Untagging a component brings the prompt back, and rescanning a fully tagged machine keeps it hidden.
+
+Changelog for 1.6.0
+
+In full Focus, hold Tag Part (E by default) on a scanned machine to tag all available parts. The game's hold ring follows your keyboard or controller binding. A tap still tags or untags the selected part.
+
+Changelog for 1.5.0
+
+Added manual tags for full Focus scan targets, including Metal Flowers and lootable caches.
+
+Changelog for 1.4.2
+
+Added Focus ping while aiming a Spike Thrower, including while holding a spike ready to throw.
+
+Changelog for 1.4.1
+
+Fixed Focus pings failing while aiming an equipped bow. The mod now reads the bow family from the equipped inventory item.
+
+Changelog for 1.4.0
+
+Added live distances above manually tagged enemies and an independent on/off setting.
+Added a Focus ping to the Concentration click while aiming a bow.
+
+Changelog for 1.3.5
+
+Added SizePercent to the rangefinder settings. The readout defaults to 150% and stays centred as its size changes.
+
+Changelog for 1.3.4
+
+Doubled the size of the distance readout. The number and metre unit are centred together at the same height inside the Focus reticle.
 
 Changelog for 1.3.3
 

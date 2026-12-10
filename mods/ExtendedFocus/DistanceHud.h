@@ -7,6 +7,15 @@ enum { HUD_WIDTH = 180, HUD_HEIGHT = 32 };
    channel by at most one step, including where there is no glyph or tick. */
 #define HUD_BASE_PIXEL ((DWORD)0x01000000)
 
+static int range_render_dpi(RECT client, UINT window_dpi, float size_percent)
+{
+    int width = client.right - client.left, height = client.bottom - client.top;
+    int fit = (int)min((int64_t)width * 96 / HUD_WIDTH, (int64_t)height * 96 / HUD_HEIGHT);
+    double dpi = (window_dpi ? window_dpi : 96) * (double)size_percent / 100.0;
+    /* Fit even very large percentages to the client before converting to pixels. */
+    return max(1, (int)fmin(dpi + 0.5, fit));
+}
+
 static POINT range_origin(RECT client, SIZE surface)
 {
     /* The marked spot sits 42 px below the aiming point at 1440p.

@@ -36,10 +36,25 @@ def build_adapters(zig, dest):
         # with a counter. The registration, config reader and callback are production code.
         src = (ROOT / name / (name + ".c")).as_posix()
         adapter = dest / (name + ".c")
-        pulse_stub = ("static int distance_starts;\n"
-                      "void enable_pulse_highlights(BYTE *g, float s) { (void)g; (void)s; }\n"
-                      "void install_focus_distance(BYTE *g) { (void)g; ++distance_starts; }\n"
+        pulse_stub = ("static int distance_starts, tag_starts, bow_starts, object_starts;\n"
+                      "static int compass_starts;\n"
+                      "void install_compass_waypoint(BYTE *g) { (void)g; ++compass_starts; }\n"
+                      "__declspec(dllexport) int fixture_compass_starts(void) { return compass_starts; }\n"
+                      "static float distance_size, pulse_land, pulse_water;\n"
+                      "void enable_pulse_highlights(BYTE *g, float s, float land, float water) { (void)g; (void)s; pulse_land=land; pulse_water=water; }\n"
+                      "__declspec(dllexport) float fixture_land(void) { return pulse_land; }\n"
+                      "__declspec(dllexport) float fixture_water(void) { return pulse_water; }\n"
+                      "void install_focus_distance(BYTE *g, float s) { (void)g; distance_size = s; ++distance_starts; }\n"
+                      "void install_tag_distances(BYTE *g) { (void)g; ++tag_starts; }\n"
+                      "void install_bow_ping(BYTE *g) { (void)g; ++bow_starts; }\n"
+                      "void install_part_hold(BYTE *g) { (void)g; }\n"
+                      "BOOL install_object_tags(BYTE *g) { (void)g; ++object_starts; return TRUE; }\n"
+                      "void observe_tag_assets(int n, BYTE **o) { (void)n; (void)o; }\n"
+                      "__declspec(dllexport) int fixture_object_starts(void) { return object_starts; }\n"
+                      "__declspec(dllexport) int fixture_bow_starts(void) { return bow_starts; }\n"
+                      "__declspec(dllexport) int fixture_tag_starts(void) { return tag_starts; }\n"
                       "__declspec(dllexport) int fixture_distance_starts(void) { return distance_starts; }\n"
+                      "__declspec(dllexport) float fixture_distance_size(void) { return distance_size; }\n"
                       "__declspec(dllexport) float fixture_seconds(void) { return highlight_seconds(); }\n"
                       if name == "ExtendedFocus" else "void install_wheel_range(BYTE *g) { (void)g; }\n")
         adapter.write_text(f'#include "{src}"\n' + pulse_stub + """
@@ -59,7 +74,7 @@ __declspec(dllexport) void fixture_start(BYTE *image) {
                         "-o", str(dest / (name + ".dll"))], check=True)
 
 
-def exercise(folder, order, setting, expected):
+def exercise(folder, order, setting, expected, size, expected_size):
     game = c.create_string_buffer(0x1976000)
     base = c.addressof(game)
     events = (c.c_void_p * 3).from_buffer(game, 0x188a870)
@@ -87,11 +102,24 @@ def exercise(folder, order, setting, expected):
     values = (180, 1.25, 320, 2, 145, 137, 155) if customised else (126, 0.6, 250, 3, 125, 125, 126)
     if setting not in ("missing", "stock"):
         config = "[FocusPing]\nHighlightSeconds=" + setting + "\n"
+        if customised:
+            config += "WhileAimingBow=0\n"
         if customised or setting == "bad":
             inputs = values if customised else ("nan", -2, "1e99", 0, "x", "125xx", "inf")
             config += "\n".join(f"{key}={value}" for key, value in zip(keys, inputs, strict=True))
         enabled = "0" if customised else "invalid" if setting == "bad" else "1"
-        (folder / "ExtendedFocus.ini").write_text(config + f"\n[Rangefinder]\nEnabled={enabled}\n", encoding="ascii")
+        config += f"\n[Rangefinder]\nEnabled={enabled}\n"
+        if size:
+            config += f"SizePercent={size}\n"
+        if setting == "120":
+            config += "[TagDistances]\nEnabled=0\n"
+        if customised:
+            config += "[ObjectTags]\nEnabled=0\n"
+            config += "[CompassWaypoint]\nEnabled=0\n"
+        if setting == "bad":
+            config += "[TagDistances]\nEnabled=invalid\n"
+            config += "[ObjectTags]\nEnabled=invalid\n"
+        (folder / "ExtendedFocus.ini").write_text(config, encoding="ascii")
     libs = [c.WinDLL(str(folder / (name + ".dll"))) for name in NAMES]
     libs[1].fixture_seconds.restype = c.c_float
     assert libs[1].fixture_seconds() == (5 if setting in ("bad", "missing", "stock") else float(setting))
@@ -100,7 +128,15 @@ def exercise(folder, order, setting, expected):
         lib.fixture_start.restype = None
     for i in order:
         libs[int(i)].fixture_start(base)
+    libs[1].fixture_land.restype = libs[1].fixture_water.restype = c.c_float
+    assert (libs[1].fixture_land(), libs[1].fixture_water()) == (values[0], values[2])
     assert libs[1].fixture_distance_starts() == (0 if customised else order.count("1"))
+    assert libs[1].fixture_tag_starts() == (0 if setting == "120" else order.count("1"))
+    assert libs[1].fixture_bow_starts() == (0 if customised else order.count("1"))
+    assert libs[1].fixture_object_starts() == (0 if customised else order.count("1"))
+    assert libs[1].fixture_compass_starts() == (0 if customised else order.count("1"))
+    libs[1].fixture_distance_size.restype = c.c_float
+    assert libs[1].fixture_distance_size() == expected_size
     array = (c.c_void_p * 23437)()
     group = Group(len(array), len(array), array)
     dispatch = c.WINFUNCTYPE(None, c.c_void_p, c.POINTER(Group))(events[2])
@@ -188,18 +224,22 @@ def exercise(folder, order, setting, expected):
 
 if __name__ == "__main__":
     assert __debug__
-    if len(sys.argv) == 5:
-        exercise(Path(sys.argv[1]), sys.argv[2], sys.argv[3], float(sys.argv[4]))
+    if len(sys.argv) == 7:
+        exercise(Path(sys.argv[1]), sys.argv[2], sys.argv[3], float(sys.argv[4]), sys.argv[5], float(sys.argv[6]))
     else:
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
             build_adapters(sys.argv[1], folder)
             env = dict(os.environ, TEMP=temporary, TMP=temporary)
-            for order, value, expected in [("010", "120", "120"), ("101", "135.5", "135.5"),
-                                           ("01", "bad", "0"), ("10", "missing", "0"), ("01", "stock", "0")]:
+            for order, value, expected, size, expected_size in [
+                ("010", "120", "120", "200", "200"), ("101", "135.5", "135.5", "100", "0"),
+                ("01", "bad", "0", "invalid", "150"), ("10", "missing", "0", "", "150"),
+                ("01", "stock", "0", "", "150"), ("01", "120", "120", "", "150"),
+                ("01", "120", "120", "137.5", "137.5"), ("01", "120", "120", "0", "150"),
+            ]:
                 (folder / "WeaponRanges.ini").unlink(missing_ok=True)
                 (folder / "WeaponRanges.local.ini").unlink(missing_ok=True)
                 (folder / "ExtendedFocus.ini").unlink(missing_ok=True)
                 subprocess.run([sys.executable, "-W", "error", __file__, temporary, order,
-                                value, expected], env=env, check=True)
+                                value, expected, size, expected_size], env=env, check=True)
     print("Range observer tests passed.")

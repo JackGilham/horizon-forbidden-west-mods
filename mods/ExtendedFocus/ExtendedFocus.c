@@ -2,8 +2,15 @@
 #include "../FloatSetting.h"
 #include <float.h>
 
-void enable_pulse_highlights(BYTE *game, float seconds);
-void install_focus_distance(BYTE *game);
+void enable_pulse_highlights(BYTE *game, float seconds, float land_range, float water_range);
+void install_focus_distance(BYTE *game, float size_percent);
+void install_tag_distances(BYTE *game);
+void install_bow_ping(BYTE *game);
+void install_part_hold(BYTE *game);
+void install_compass_waypoint(BYTE *game);
+BOOL install_object_tags(BYTE *game);
+void observe_tag_assets(int count, BYTE **objects);
+static BOOL object_tags;
 
 static const BYTE focus_id[16] = {
     0x1d,0x7e,0x2a,0x36,0x87,0x98,0x43,0x92,0x83,0x66,0x72,0xda,0xc2,0x25,0x13,0xf0
@@ -61,6 +68,8 @@ static void adjust_pulse(const struct AssetGroup *group, int slot, const BYTE id
 
 static void observe_group(const struct AssetGroup *group)
 {
+    if (object_tags)
+        observe_tag_assets(group->length, group->objects);
     BYTE *object = group->length > 90 ? group->objects[90] : NULL;
     if (object && *(void **)object == focus_vtable && !memcmp(object + 8, focus_id, sizeof focus_id)) {
         float *patrol = (float *)(object + 0x120);
@@ -95,10 +104,21 @@ static void start_game(BYTE *game)
     tag_fade = setting(L"TagFadeDistanceMetres", 126);
     focus_vtable = game + 0x193e3a8;
     curve_vtable = game + 0x188c3a8;
-    subscribe_assets(game, L"SharpshotRange.dll");
-    enable_pulse_highlights(game, highlight_seconds());
-    if (read_finite_setting(L"ExtendedFocus.ini", L"Rangefinder", L"Enabled", 1) != 0)
-        install_focus_distance(game);
+    if (subscribe_assets(game, L"SharpshotRange.dll") &&
+        read_finite_setting(L"ExtendedFocus.ini", L"ObjectTags", L"Enabled", 1) != 0)
+        object_tags = install_object_tags(game);
+    enable_pulse_highlights(game, highlight_seconds(), land.metres, water.metres);
+    install_part_hold(game);
+    if (read_finite_setting(L"ExtendedFocus.ini", L"CompassWaypoint", L"Enabled", 1) != 0)
+        install_compass_waypoint(game);
+    if (read_finite_setting(L"ExtendedFocus.ini", L"FocusPing", L"WhileAimingBow", 1) != 0)
+        install_bow_ping(game);
+    if (read_finite_setting(L"ExtendedFocus.ini", L"TagDistances", L"Enabled", 1) != 0)
+        install_tag_distances(game);
+    if (read_finite_setting(L"ExtendedFocus.ini", L"Rangefinder", L"Enabled", 1) != 0) {
+        float size_percent = read_float_setting(L"ExtendedFocus.ini", L"Rangefinder", L"SizePercent", 150, FLT_MAX);
+        install_focus_distance(game, size_percent);
+    }
 }
 
 static void start(void)
