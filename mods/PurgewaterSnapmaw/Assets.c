@@ -240,9 +240,12 @@ BOOL pws_prepare(HMODULE resources, const wchar_t *stock, const wchar_t *private
         pws_log("Private machine archive unavailable. Stock ranges or the private output differ from this build.");
         return FALSE;
     }
-    if (!join(target, private_dir, PWS_WIDEN(PWS_STREAM_FILE)) || !install_archive(resource(resources, 204), stock, target)) {
-        pws_log("Private texture stream unavailable or differs from this build.");
-        return FALSE;
+    const wchar_t *streams[] = {PWS_WIDEN(PWS_SNAPMAW_STREAM), PWS_WIDEN(PWS_WIDEMAW_STREAM)};
+    for (size_t i = 0; i < ARRAYSIZE(streams); ++i) {
+        if (!join(target, private_dir, streams[i]) || !install_archive(resource(resources, (WORD)(204 + i)), stock, target)) {
+            pws_log("Private texture stream %ls unavailable or differs from this build.", streams[i]);
+            return FALSE;
+        }
     }
     for (size_t i = 0; i < ARRAYSIZE(ids); ++i) {
         Bytes patch = resource(resources, ids[i]);

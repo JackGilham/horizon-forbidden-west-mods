@@ -1,9 +1,9 @@
-Purgewater Snapmaw 0.2.5 | Six elemental machine encounters
+Purgewater Snapmaw 0.2.6 | Six elemental machine encounters
 
 Requires Horizon Forbidden West Complete Edition on Steam, build 1.5.80.0,
 and the Decima native plugin loader. New field-guide text is in English.
 With the game closed, replace the earlier Snapmaw build in Vortex, enable
-0.2.5, deploy and restart. Each encounter uses regular machine health.
+0.2.6, deploy and restart. Each encounter uses regular machine health.
 Approach from a save made away from the site so the herd can populate.
 
 Where to find the five new machines
@@ -21,7 +21,9 @@ Blaze. Fire Arrows can ignite them. Tear one off before killing the machine
 if you want its Blaze.
 
 Acid Widemaw | Widemaw Site, 925 m southwest of Barren Light
-One patrolling Widemaw carries a green Acid Sac. With the sac intact,
+One patrolling Widemaw carries an Acid Sac. Check its intact belly from
+the side in daylight with Focus closed. Look for yellow-green across the
+membrane. You can also spawn a fresh Acid Widemaw in Machine Lab. In combat,
 watch the elemental boulder as the machine charges it in its mouth, throws
 it and hits the ground. Its elemental spray also leaves a short-lived Acid
 pool. Rupture the sac to trigger Corroding, then loot the carcass. The body
@@ -78,6 +80,6 @@ The startup, variant spawn, death, completed scan and Notebook status log is
 Snapmaw mortar and gullet effects have additional event logging.
 
 The DLL verifies the installed game indexes and builds its private files
-under LocalCacheWinGame\package\pws13. To remove, exit the game, disable
-the mod in Vortex and deploy. The pws13 directory can then be removed to
+under LocalCacheWinGame\package\pws14. To remove, exit the game, disable
+the mod in Vortex and deploy. The pws14 directory can then be removed to
 reclaim disk space.

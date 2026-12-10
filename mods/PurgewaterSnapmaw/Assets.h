@@ -2,7 +2,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
-#define PWS_STREAM_FILE "package.40.00.core.stream"
+#define PWS_SNAPMAW_STREAM "package.40.00.core.stream"
+#define PWS_WIDEMAW_STREAM "package.40.01.core.stream"
 #define PWS_WIDE_LITERAL(s) L##s
 #define PWS_WIDEN(s) PWS_WIDE_LITERAL(s)
 

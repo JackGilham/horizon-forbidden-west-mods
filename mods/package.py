@@ -34,7 +34,7 @@ RELEASES = {"UntimedHuntingGrounds": "1.0.0", "RecoverDetachedMachineParts": "1.
             "ClimbingAssist": "1.0.0", "WeaponTechniquesPerAmmoType": "1.0.0", "OutfitWheel": "1.0.1"}
 PLAYTEST_VERSIONS = {"ModSettings": "0.2.2", "CliffRoutePrototype": "0.2.2",
                      "ValorSurgeSwitcher": "0.5.2", "GhostProgression": "0.1.0",
-                     "PurgewaterSnapmaw": "0.2.5"}
+                     "PurgewaterSnapmaw": "0.2.6"}
 
 
 def xml(root):
@@ -93,15 +93,16 @@ def main():
                 assets = ROOT / name / "assets"
                 for number, asset in enumerate(("graph.pws", "links.pws", "payload.pwr"), 201):
                     template += f'\n{number} RCDATA "{(assets / asset).as_posix()}"\n'
-                stream = (assets / "sac_surface.core.stream").read_bytes()
-                if stream[:8] != struct.pack("<4sI", b"DSAR", 0x10003):
-                    raise ValueError("Expected the authored Snapmaw texture stream")
                 # Use the same hashed, atomically installed archive recipe as
                 # the machine payload. The private DSAR is already encoded.
-                stream_recipe = tmp / "sac_stream.pwr"
-                stream_recipe.write_bytes(struct.pack("<4sII32sIII", b"PWR1", len(stream), 1,
-                                                      sha256(stream).digest(), 0xffffffff, 0, len(stream)) + stream)
-                template += f'\n204 RCDATA "{stream_recipe.as_posix()}"\n'
+                for number, asset in enumerate(("sac_surface.core.stream", "widemaw_belly.core.stream"), 204):
+                    stream = (assets / asset).read_bytes()
+                    if stream[:8] != struct.pack("<4sI", b"DSAR", 0x10003):
+                        raise ValueError(f"Expected the authored texture stream in {asset}")
+                    stream_recipe = tmp / f"{asset}.pwr"
+                    stream_recipe.write_bytes(struct.pack("<4sII32sIII", b"PWR1", len(stream), 1,
+                                                          sha256(stream).digest(), 0xffffffff, 0, len(stream)) + stream)
+                    template += f'\n{number} RCDATA "{stream_recipe.as_posix()}"\n'
                 flags.extend(str(ROOT / name / unit) for unit in ("Assets.c", "Telemetry.c"))
             rc.write_text(template.replace("@TUPLE@", version.replace(".", ",") + ",0")
                           .replace("@VERSION@", version).replace("@TITLE@", title)

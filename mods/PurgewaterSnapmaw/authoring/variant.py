@@ -205,7 +205,7 @@ def main():
         link_private_copies(resources.copies)
     archive.write(args.output)
     write_diagnostic_ids(args.output / "MachineIds.inc", identities)
-    for filename in ("graph.pws", "links.pws", "payload.pwr", "sac_surface.core.stream"):
+    for filename in ("graph.pws", "links.pws", "payload.pwr", "sac_surface.core.stream", "widemaw_belly.core.stream"):
         path = args.output / filename
         print(f"{filename}  {len(path.read_bytes())} bytes  {sha256(path.read_bytes()).hexdigest()}")
 

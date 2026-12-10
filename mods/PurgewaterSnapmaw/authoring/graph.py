@@ -289,8 +289,7 @@ class Archive:
         self.clones = {}
         self.next_index = {}
         self.payload = PayloadRecipe(package)
-        self.texture_stream = None
-        self.texture_owner = None
+        self.texture_streams = {}
         self.tables = {}
         self.extra = defaultdict(bytearray)
         self.data = self.graph.source
@@ -367,17 +366,12 @@ class Archive:
     def type_index(self, key):
         return self.type_table[self.groups[key[0]][1][9] + key[1]]
 
-    def read_texture_stream(self, stock_set_key):
+    def add_texture_stream(self, texture_set, prefix):
         from texture_stream import StockTextureStream
-        check(self.texture_stream is None, "Expected one private texture stream")
-        self.texture_stream = StockTextureStream(self, stock_set_key)
-        return self.texture_stream.original
-
-    def attach_texture_stream(self, texture_set, pixels):
-        check(self.texture_stream is not None and self.texture_owner is None and texture_set.appended
-              and texture_set.source == self.texture_stream.source, "Unexpected private texture stream owner")
-        self.texture_stream.replace(pixels)
-        self.texture_owner = texture_set.key
+        check(texture_set.appended and texture_set.key not in self.texture_streams, "Expected a new private texture set")
+        stream = StockTextureStream(self, texture_set.source, prefix, len(self.files) + 1 + len(self.texture_streams))
+        self.texture_streams[texture_set.key] = stream
+        return stream
 
     def object(self, key, clone=True, destination_group=None, variant=None):
         if clone and variant is None and key in self.clones:
@@ -465,11 +459,11 @@ class Archive:
                 extra_types.extend(struct.pack("<H", self.type_table[source_row[9] + edit.source[1]]))
                 if obj.locators:
                     first = source_row[13] + sum(x.locators for x in self.wire(edit.source[0]).objects[:edit.source[1]])
-                    if edit.key == self.texture_owner:
-                        check(obj.locators == 1 and self.locators[first] == self.texture_stream.stock_locator,
+                    if edit.key in self.texture_streams:
+                        stream = self.texture_streams[edit.key]
+                        check(obj.locators == 1 and self.locators[first] == stream.stock_locator,
                               "Unexpected source texture locator")
-                        file_index = len(self.files) + 1
-                        extra_locators.extend(struct.pack("<Q", (self.texture_stream.offset << 24) | file_index))
+                        extra_locators.extend(struct.pack("<Q", (stream.offset << 24) | stream.file_index))
                     else:
                         extra_locators.extend(self.locators[first:first + obj.locators].tobytes())
             elif old != edit.data:
@@ -532,8 +526,10 @@ class Archive:
         return subs
 
     def write(self, destination):
-        cache_folder = "pws13"
-        check(self.texture_owner is not None, "Missing private texture stream")
+        cache_folder = "pws14"
+        streams = list(self.texture_streams.values())
+        check({s.source for s in streams} == {(837, 0), (3441, 179)} and len(streams) == 2,
+              "Missing or duplicate variant texture set")
         destination.mkdir(parents=True, exist_ok=True)
         self.array_delta = 0
         deps = {g:list(self.subgroups[r[3]:r[3]+r[4]]) for g, (_, r) in self.groups.items()}
@@ -566,15 +562,17 @@ class Archive:
         begin, end = self.file_locations[link_file]
         check(self.files[link_file] == "cache:package/streaming_links.stream", "Unexpected source link table")
         self.graph.set(begin, end - begin, string_bytes(f"cache:package/{cache_folder}/links.stream"))
-        self.graph.set(self.files_offset, 4, U32.pack(len(self.files) + 2))
-        self.graph.set(self.files_end, 0, string_bytes(f"cache:package/{cache_folder}/package.00.00.core")
-                       + string_bytes(f"cache:package/{cache_folder}/package.40.00.core.stream"))
+        added_files = ["package.00.00.core", *(s.pack_name for s in streams)]
+        file_count = U32.pack(len(self.files) + len(added_files))
+        self.graph.set(self.files_offset, 4, file_count)
+        self.graph.set(self.files_end, 0, b"".join(string_bytes(f"cache:package/{cache_folder}/{f}") for f in added_files))
         for start, end, rows in self.pack_tables:
-            self.graph.set(start, 4, U32.pack(len(self.files) + 2))
-            self.graph.set(end, 0, U32.pack(0) + rows[self.texture_stream.stock_file])
+            self.graph.set(start, 4, file_count)
+            self.graph.set(end, 0, U32.pack(0) + b"".join(rows[s.stock_file] for s in streams))
         size = len(self.graph.build())
         self.graph.set(8, 4, U32.pack(size - 16))
         self.graph.write(destination / "graph.pws")
         self.links.write(destination / "links.pws")
         self.payload.write(destination / "payload.pwr")
-        self.texture_stream.write(destination / "sac_surface.core.stream")
+        for stream in streams:
+            stream.write(destination / stream.asset_name)

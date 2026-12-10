@@ -46,3 +46,9 @@ During the 0.2.2 playtest, startup completed and the game faulted while loading 
 The regular and Apex Snapmaws each have one texture set that owns both its color texture and a companion texture holding additional material channels. Both textures point back to the same set. Each has seven small mip levels stored locally. The game reads the five larger levels of both textures together from one channel-40 stream. In 0.2.2 the variant mixed a fully resident color texture with another set's streamed companion.
 
 Version 0.2.3 copies the complete retail ownership arrangement. The extractor reads the stock interleaved stream as well as its color chain and UV coverage. The builder substitutes the painted color bytes at their original offsets and registers one private stream for the new set. The packaged reader checks the color levels, companion data, mesh references and the separately installed stream. The first live gate is one fast travel to the shelter from outside the site and a completed site-load event.
+
+## Acid Widemaw belly in 0.2.6
+
+The player saw a blue intact belly with the 0.2.5 material override. The Widemaw samples its component color atlas at slot `0x3f34c2e6` and binds the atlas's packed companion separately at `0x2c1af9bf`. Its Apex loadout supplies both slots through a shader override immediately after the destructibility component.
+
+To regenerate the Widemaw inputs, run `ExtractSacAtlas <game-directory> <stock-wire-directory> --widemaw`, then `python paint_sac.py <stock-wire-directory> --widemaw`. The extractor collects the belly UVs from seven detail levels and protects the other meshes using the same color atlas. The painter applies the Metalbite palette to the belly in the five streamed mips. Each machine's private texture set owns its color and companion planes in a separate channel-40 archive. The Widemaw's original mesh and normal map still supply its shape and surface detail.

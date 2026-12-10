@@ -72,7 +72,8 @@ public class CheckVariant {
         for (int i = 0; i < bytes.length; i++) bytes[i] = ((Number)field(value, "Data" + i)).byteValue();
         return HexFormat.of().formatHex(bytes);
     }
-    static void verifyFieldVariants(Object reader, StreamingGraph graph, List<TypedObject> families) throws Exception {
+    static void verifyFieldVariants(Object reader, StreamingGraph graph, List<TypedObject> families,
+                                    Object storage, Method read, String widemawStream) throws Exception {
         var identities = new java.util.HashSet<String>();
         for (var test : FIELD_VARIANTS) {
             var site = readGroup(reader, test.site());
@@ -105,14 +106,16 @@ public class CheckVariant {
             var original = siblings.getFirst();
             require(siblings.stream().map(CheckVariant::id).toList().equals(expected) && name(original).equals(test.stock())
                     && !id(field(original, "IsUnlockedFact")).equals(id(fact)), "Notebook registration for " + test.name());
-            require(graph.group(test.site()).locators().isEmpty(), "Unexpected streamed buffers at " + test.name() + " site");
+            require(graph.group(test.site()).locators().size() == (test.name().equals("Acid Widemaw") ? 1 : 0),
+                    "Unexpected stream ownership at " + test.name() + " site");
             var stockSite = test.stockGroup() == test.site() ? site : readGroup(reader, test.stockGroup());
             if (test.name().equals("Frost Shell-Walker"))
                 CheckShellWalkerCargo.verify(spawn, stockSite.get(test.stockIndex()));
             if (test.name().equals("Acid Widemaw")) {
                 CheckWidemawEffects.verify(spawn, stockSite.get(test.stockIndex()));
                 CheckWidemawBoulder.verify(spawn);
-                CheckWidemawSurface.verify(spawn, stockSite.get(test.stockIndex()));
+                CheckWidemawSurface.verify(spawn, stockSite.get(test.stockIndex()), stockSite.get(4),
+                        readGroup(reader, 3441).get(179), graph, storage, read, widemawStream);
                 CheckWidemawSac.verify(spawn, entry, stockSite.get(test.stockIndex()), original);
                 CheckWidemawAttacks.verify(spawn, stockSite.get(test.stockIndex()));
             }
@@ -290,9 +293,10 @@ public class CheckVariant {
     }
 
     static void verify(Path gameDir, Path graphFile, Path linksFile, Path payload) throws Exception {
-        String prefix = "cache:package/pws13/";
+        String prefix = "cache:package/pws14/";
         String privateLinks = prefix + "links.stream", privatePayload = prefix + "package.00.00.core";
         String privateTextureStream = prefix + "package.40.00.core.stream";
+        String widemawStream = prefix + "package.40.01.core.stream";
         var types = new HFWTypeFactory();
         var provider = (DecimaGame)Proxy.newProxyInstance(CheckVariant.class.getClassLoader(),
                 new Class<?>[]{DecimaGame.class}, (p, m, a) -> {
@@ -301,6 +305,7 @@ public class CheckVariant {
                     if (path.equals(privateLinks)) return linksFile;
                     if (path.equals(privatePayload)) return payload;
                     if (path.equals(privateTextureStream)) return payload.resolveSibling("package.40.00.core.stream");
+                    if (path.equals(widemawStream)) return payload.resolveSibling("package.40.01.core.stream");
                     if (!path.startsWith("cache:")) throw new IllegalArgumentException(path);
                     return gameDir.resolve("LocalCacheWinGame").resolve(path.substring(6));
                 });
@@ -375,7 +380,8 @@ public class CheckVariant {
             require(id(field(list(area, "DamageSettings").getFirst(), "DamageTypeResource")).equals("2:166")
                     && field(area, "LifeTime").equals(5f) && field(area, "Interval").equals(0.5f), "Lingering Purgewater");
             var families = readGroup(reader, 51179);
-            verifyFieldVariants(reader, graph, families);
+            verifyFieldVariants(reader, graph, families, storage,
+                    storageType.getMethod("read", String.class, long.class, long.class), widemawStream);
             var family = families.get(58);
             var entries = list(family, "Collectables");
             require(entries.size() == 3 && name(entries.get(0)).equals("Snapmaw") && name(entries.get(1)).equals("Apex Snapmaw")

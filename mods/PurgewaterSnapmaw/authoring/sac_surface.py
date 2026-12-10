@@ -37,31 +37,30 @@ def _texture_hash(data):
     return struct.pack('<QQ', first, (first + second) & mask)
 
 
-def add_sac_surface(archive):
-    override = archive.clones[22527, 12]
-    site = override.key[0]
-    variant = 'Purgewater Snapmaw sac surface'
-    stock = (archive.wire_dir / 'snapmaw_gullet_stock.bc1').read_bytes()
-    painted = (archive.wire_dir / 'snapmaw_gullet_blue.bc1').read_bytes()
+def add_painted_atlas(archive, site, variant, source, color_key, companion_key, prefix, tint):
+    stock = (archive.wire_dir / f'{prefix}_stock.bc1').read_bytes()
+    painted = (archive.wire_dir / f'{prefix}_{tint}.bc1').read_bytes()
     check(len(stock) == len(painted) == 2_796_216, 'Expected twelve complete 2048-square BC1 mips')
 
     # The retail set owns one interleaved streaming source. Both textures
     # return to that same set for their high mips, including the companion
     # that packs the surface mask, roughness and reflectance. Each keeps its own mip tail.
-    texture_set = archive.object((837, 0), destination_group=site, variant=variant)
-    color = archive.object((837, 558), destination_group=site, variant=variant)
-    companion = archive.object((837, 2), destination_group=site, variant=variant)
-    check(texture_set.refs == [(837, 558, 'Ref', 37), (837, 2, 'Ref', 55), (6470, 0, 'Ref', 579)]
+    texture_set = archive.object(source, destination_group=site, variant=variant)
+    color = archive.object(color_key, destination_group=site, variant=variant)
+    companion = archive.object(companion_key, destination_group=site, variant=variant)
+    check(texture_set.refs == [(*color_key, 'Ref', 37), (*companion_key, 'Ref', 55),
+                               (6470, 0, 'Ref', len(texture_set.data) - 1)]
           and texture_set.data[56:69] == struct.pack('<BIII', 40, 0, 5_586_944, 0)
           and archive.source(texture_set.source).locators == 1, 'Unexpected stock sac texture set')
     for plane in (color, companion):
-        check(plane.refs == [(837, 0, 'cptr', 16)] and len(plane.data) == 2854
+        check(plane.refs == [(*source, 'cptr', 16)] and len(plane.data) == 2854
               and struct.unpack_from('<4I', plane.data, 94) == (2756, 2744, 2_793_472, 5)
               and not archive.source(plane.source).locators, 'Unexpected stock sac texture plane')
-        archive.redirect(plane, (837, 0), texture_set.key)
+        archive.redirect(plane, source, texture_set.key)
         archive.redirect(texture_set, plane.source, plane.key)
 
-    stream = bytearray(archive.read_texture_stream((837, 0)))
+    texture_stream = archive.add_texture_stream(texture_set, prefix)
+    stream = bytearray(texture_stream.original)
     check(len(stream) == 5_586_944 and color.data[62:78] == bytes.fromhex('00000008000800000c42000100a9ff00'),
           'Unexpected retail sac stream or color format')
     color_offsets = struct.unpack_from('<8I', color.data, 21)
@@ -76,10 +75,16 @@ def add_sac_surface(archive):
         stream[stream_pos:stream_pos + length] = painted[color_pos:color_pos + length]
         color_pos += length
         stream_pos += 2 * length
-    check(stream_pos == len(stream) and stock[color_pos:] == painted[color_pos:] == color.data[110:],
-          'Painting changed the resident tail or omitted stream bytes')
-    color.data = color.data[:78] + _texture_hash(painted) + color.data[94:]
-    archive.attach_texture_stream(texture_set, bytes(stream))
+    check(stream_pos == len(stream) and stock[color_pos:] == color.data[110:], 'Unexpected resident or streamed mip data')
+    color.data = color.data[:78] + _texture_hash(painted) + color.data[94:110] + painted[color_pos:]
+    texture_stream.replace(stream)
+    return texture_set, companion
+
+
+def add_sac_surface(archive):
+    override = archive.clones[22527, 12]
+    texture_set, _ = add_painted_atlas(archive, override.key[0], 'Purgewater Snapmaw sac surface',
+                                       (837, 0), (837, 558), (837, 2), 'snapmaw_gullet', 'blue')
 
     # The Apex Snapmaw uses this exact texture override for its destructible
     # atlas. Retain its sampler, swizzle and binding type as one complete row.

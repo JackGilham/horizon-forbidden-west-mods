@@ -10,11 +10,11 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 
-def verify_snapmaw_stream(module):
+def verify_texture_stream(module, resource_id):
     kernel = ctypes.WinDLL("kernel32")
     kernel.FindResourceW.restype = kernel.LoadResource.restype = kernel.LockResource.restype = ctypes.c_void_p
     handle = ctypes.c_void_p(module._handle)
-    resource = ctypes.c_void_p(kernel.FindResourceW(handle, ctypes.c_void_p(204), ctypes.c_void_p(10)))
+    resource = ctypes.c_void_p(kernel.FindResourceW(handle, ctypes.c_void_p(resource_id), ctypes.c_void_p(10)))
     assert resource.value
     count = kernel.SizeofResource(handle, resource)
     loaded = ctypes.c_void_p(kernel.LoadResource(handle, resource))
@@ -106,7 +106,9 @@ def verify(archive_path):
         module = ctypes.WinDLL(str(Path(archive.extract(name, temp)).resolve()))
         try:
             if title == "Purgewater Snapmaw" and version_tuple >= (0, 2, 3):
-                verify_snapmaw_stream(module)
+                verify_texture_stream(module, 204)
+                if version_tuple >= (0, 2, 6):
+                    verify_texture_stream(module, 205)
             slots = (ctypes.c_void_p * 5)(0, 1, 2, 3, 4)
             module.plugin_initialize.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
             module.plugin_initialize.restype = None

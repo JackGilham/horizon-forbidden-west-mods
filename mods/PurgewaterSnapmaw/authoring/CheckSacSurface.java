@@ -53,7 +53,7 @@ class CheckSacSurface extends CheckVariant {
         require(found == 1, "Expected a unique intact gullet");
     }
 
-    private static ByteBuffer readAtlasStream(Object set, StreamingGraph graph, Object storage, Method read,
+    static ByteBuffer readAtlasStream(Object set, StreamingGraph graph, Object storage, Method read,
                                               String expectedPath, int ownerGroup) throws Exception {
         var source = field(set, "StreamingDataSource");
         long locator = ((Number)field(source, "Locator")).longValue();
@@ -61,17 +61,18 @@ class CheckSacSurface extends CheckVariant {
         long position = locator >>> 24;
         int offset = (int)field(source, "Offset"), length = (int)field(source, "Length");
         var rows = graph.group(ownerGroup).locators();
-        require(!rows.isEmpty() && rows.getFirst().fileIndex() == index && rows.getFirst().offset() == position,
+        require(rows.stream().anyMatch(row -> row.fileIndex() == index && row.offset() == position),
                 "Texture set does not own its native locator");
         require(locator != 0 && offset == 0 && length == 5_586_944
                 && graph.files().get(index).equals(expectedPath), "Unexpected sac texture stream");
         return readSpan(read, storage, expectedPath, position + offset, length).asBuffer();
     }
 
-    private static void checkPlane(Object texture, Object stockTexture, String parent, boolean color,
-                                   ByteBuffer stream, ByteBuffer stockStream) {
-        require(id(texture).startsWith("87605:") && id(field(texture, "TextureSetParent")).equals(parent)
-                && id(field(stockTexture, "TextureSetParent")).equals("837:0"), "Wrong sac texture parent");
+    static void checkPlane(Object texture, Object stockTexture, String parent, String stockParent, int[] colorMipChecksums,
+                           String colorHash, ByteBuffer stream, ByteBuffer stockStream) {
+        boolean color = colorMipChecksums != null;
+        require(id(texture).startsWith(parent.substring(0, parent.indexOf(':') + 1)) && id(field(texture, "TextureSetParent")).equals(parent)
+                && id(field(stockTexture, "TextureSetParent")).equals(stockParent), "Wrong sac texture parent");
         for (Object item : List.of(texture, stockTexture)) {
             var source = field(item, "StreamingDataSource");
             require(((Number)field(source, "Length")).longValue() == 0, "Texture owns a second stream");
@@ -83,7 +84,7 @@ class CheckSacSurface extends CheckVariant {
             require(field(header, attr).equals(field(originalHeader, attr)), "Changed sac texture header " + attr);
         require(((Number)field(header, "Width")).intValue() == 2048 && ((Number)field(header, "NumMips")).intValue() == 12
                 && field(header, "PixelFormat").toString().equals("BC1"), "Wrong sac texture format");
-        String expectedHash = color ? "54d6f00e6c1b2dfad96b0c80f0ca808e" : uuidField(originalHeader, "Hash");
+        String expectedHash = color ? colorHash : uuidField(originalHeader, "Hash");
         require(uuidField(header, "Hash").equals(expectedHash), "Wrong sac texture content identity");
 
         var data = field(texture, "Data");
@@ -118,7 +119,7 @@ class CheckSacSurface extends CheckVariant {
             if (color) {
                 var checksum = new CRC32();
                 checksum.update(pixels);
-                require((int)checksum.getValue() == MIP_CHECKSUMS[mip], "Unexpected painted sac at mip " + mip);
+                require((int)checksum.getValue() == colorMipChecksums[mip], "Unexpected painted sac at mip " + mip);
             }
         }
         require(streamCursor == stream.remaining() && !tail.hasRemaining(), "Unexpected trailing texture bytes");
@@ -169,7 +170,8 @@ class CheckSacSurface extends CheckVariant {
         for (int i = 0; i < 2; i++) {
             for (String attr : List.of("PackingInfo", "TextureType", "ColorSpace", "CompressMethod", "CreateMipMaps"))
                 require(field(entries.get(i), attr).equals(field(stockEntries.get(i), attr)), "Changed packed texture " + attr);
-            checkPlane(field(entries.get(i), "Texture"), field(stockEntries.get(i), "Texture"), id(set), i == 0, stream, stockStream);
+            checkPlane(field(entries.get(i), "Texture"), field(stockEntries.get(i), "Texture"), id(set), "837:0",
+                    i == 0 ? MIP_CHECKSUMS : null, i == 0 ? "54d6f00e6c1b2dfad96b0c80f0ca808e" : null, stream, stockStream);
         }
     }
 }

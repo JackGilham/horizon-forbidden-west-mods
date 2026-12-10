@@ -1,4 +1,4 @@
-"""Write a channel-40 DSAR using the Snapmaw atlas's retail block layout."""
+"""Write each variant atlas in its own DSAR using that atlas's retail block layout."""
 from hashlib import sha256
 from struct import pack
 
@@ -6,11 +6,23 @@ from graph import BLOCK_LIMIT, DSAR_BLOCK, DSAR_HEADER, check, lz4_literal
 
 
 class StockTextureStream:
-    def __init__(self, archive, source):
+    def __init__(self, archive, source, prefix, file_index):
         self.source = source
+        self.file_index = file_index
+        if source == (837, 0) and prefix == "snapmaw_gullet":
+            stock_pack = "package.40.16.core.stream"
+            digest = "69f7de38daa07f1ba943b8d56d6d0b71a6eb03e21da9a160c3eb834bc0de2605"
+            self.pack_name = "package.40.00.core.stream"
+            self.asset_name = "sac_surface.core.stream"
+        elif source == (3441, 179) and prefix == "widemaw_belly":
+            stock_pack = "package.40.13.core.stream"
+            digest = "148d8c414e7418e9ddd3a1db4fb3b410f8fecdfbc117cdf364992fa9e2e9c159"
+            self.pack_name = "package.40.01.core.stream"
+            self.asset_name = "widemaw_belly.core.stream"
+        else:
+            raise ValueError(f"Unrecognized sac atlas {source} for {prefix}")
         owner = archive.source(source)
-        check(source == (837, 0) and owner.kind == "TextureSet" and owner.locators == 1,
-              "Expected the stock Snapmaw atlas stream owner")
+        check(owner.kind == "TextureSet" and owner.locators == 1, "Expected a single atlas stream owner")
         group, index = source
         row = archive.groups[group][1]
         locator_index = row[13] + sum(obj.locators for obj in archive.wire(group).objects[:index])
@@ -18,14 +30,13 @@ class StockTextureStream:
         self.stock_file = self.stock_locator & 0xffffff
         self.stock_offset = self.stock_locator >> 24
         filename = archive.files[self.stock_file]
-        check(filename == "cache:package/package.40.16.core.stream"
+        check(filename == f"cache:package/{stock_pack}"
               and [rows[self.stock_file] for _, _, rows in archive.pack_tables] ==
                   [pack("<I", 0), pack("<Ii", 1, 4)], "Unexpected native texture pack registration")
         self.path = archive.payload.package / filename.removeprefix("cache:package/")
-        self.original = (archive.wire_dir / "snapmaw_gullet_stream.bin").read_bytes()
-        check(len(self.original) == 5_586_944 and sha256(self.original).hexdigest() ==
-              "69f7de38daa07f1ba943b8d56d6d0b71a6eb03e21da9a160c3eb834bc0de2605",
-              "Unexpected stock interleaved gullet stream")
+        self.original = (archive.wire_dir / f"{prefix}_stream.bin").read_bytes()
+        check(len(self.original) == 5_586_944 and sha256(self.original).hexdigest() == digest,
+              f"Unexpected stock interleaved texture stream for {prefix}")
         self.painted = None
         # Every retail texture stream pack reserves the first 256 KiB of its
         # logical contents. Preserve the physical prefix block byte-for-byte.

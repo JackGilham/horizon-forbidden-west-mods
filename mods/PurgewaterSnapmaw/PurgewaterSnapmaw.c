@@ -9,7 +9,7 @@
 #include <stdatomic.h>
 #include <stdbool.h>
 
-#define PWS_CACHE "pws13"
+#define PWS_CACHE "pws14"
 
 static BYTE *game;
 static wchar_t private_dir[4096];
@@ -56,7 +56,7 @@ void pws_log(const char *format, ...)
 
 /* The native physical open terminates startup on a missing file. Compare
  * file identities through the game's own cache mount, then keep read handles
- * until process exit so all four files survive the later DirectStorage mount. */
+ * until process exit so the files survive the later DirectStorage mount. */
 static BOOL CALLBACK pin_private_files(PINIT_ONCE once, PVOID unused, PVOID *context)
 {
     (void)once; (void)unused; (void)context;
@@ -64,7 +64,8 @@ static BOOL CALLBACK pin_private_files(PINIT_ONCE once, PVOID unused, PVOID *con
         {"cache:package/" PWS_CACHE "/field_graph.core", L"field_graph.core"},
         {"cache:package/" PWS_CACHE "/links.stream", L"links.stream"},
         {"cache:package/" PWS_CACHE "/package.00.00.core", L"package.00.00.core"},
-        {"cache:package/" PWS_CACHE "/" PWS_STREAM_FILE, PWS_WIDEN(PWS_STREAM_FILE)}
+        {"cache:package/" PWS_CACHE "/" PWS_SNAPMAW_STREAM, PWS_WIDEN(PWS_SNAPMAW_STREAM)},
+        {"cache:package/" PWS_CACHE "/" PWS_WIDEMAW_STREAM, PWS_WIDEN(PWS_WIDEMAW_STREAM)}
     };
     HANDLE held[ARRAYSIZE(names)];
     size_t count = 0;
@@ -137,7 +138,7 @@ static BYTE load_graph(Filename *stock, void *result)
     }
     static INIT_ONCE pinned = INIT_ONCE_STATIC_INIT;
     if (!InitOnceExecuteOnce(&pinned, pin_private_files, NULL, NULL)) {
-        pws_log("The game's active cache does not resolve all four verified private files. Using the stock graph.");
+        pws_log("The game's active cache does not resolve every verified private file. Using the stock graph.");
         return read_core(stock, result);
     }
     Filename alternate = {0};
@@ -163,7 +164,7 @@ static BOOL CALLBACK initialize(PINIT_ONCE once, PVOID parameter, PVOID *context
     if (!length || length >= ARRAYSIZE(path)) return TRUE;
     wchar_t *slash = wcsrchr(path, L'\\');
     if (!slash || lstrcmpiW(slash + 1, L"HorizonForbiddenWest.exe")) return TRUE;
-    pws_log("Purgewater Snapmaw 0.2.5 session started.");
+    pws_log("Purgewater Snapmaw 0.2.6 session started.");
     game = supported_image();
     if (!game) { pws_log("Unsupported executable. Prototype inactive."); return TRUE; }
     *slash = 0;
