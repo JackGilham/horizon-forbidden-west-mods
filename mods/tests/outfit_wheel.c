@@ -1,0 +1,562 @@
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <stdbool.h>
+#undef NDEBUG
+#include <assert.h>
+
+static bool in_game = true;
+static HWND test_foreground(void) { return in_game ? (HWND)(uintptr_t)1 : NULL; }
+static DWORD test_window_pid(HWND window, DWORD *pid)
+{
+    assert(window);
+    *pid = GetCurrentProcessId();
+    return 1;
+}
+#define GetForegroundWindow test_foreground
+#define GetWindowThreadProcessId test_window_pid
+#include "../OutfitWheel/OutfitWheel.c"
+
+static BYTE actor[0x180], player[0x200], controller[0x200], inventory[0xb0], outfit[0x60], equipment[8];
+static BYTE config[0x70], slot[32], settings[0x40], part[0x30], handle[32], record[0x30], entity[0x30];
+static BYTE resources[10][0x110], items[10][0x120], handles[10][32], records[10][0x30];
+static Object parts[] = {part};
+static InventorySlot stacks[16], global_context;
+static BYTE mgr[0x30], context[8], sample[0x1e0];
+static char names[10][16];
+static BYTE input_state[0x48c0], axis_config[0xd0], axis_binding[0x30];
+static BYTE economy[0x1c8], palette_ref[8], palette[0xb0];
+static BYTE tribe[0x30], class_tag[0x30], description[0x30], localized_name[8], text_vt[0x30];
+static Object tag_list[] = {tribe,NULL,class_tag};
+static float stick[4];
+static BYTE weapon_config[0xf0], actions[6];
+static int action_keys[6]={157,158,159,160,161,162};
+static BYTE last_buttons[0x1e0];
+static bool masked[6];
+static int last_weapon_slot = -1, weapon_selections;
+static int equip_count, last_action, hover_count, active_index;
+static Object last_equipped;
+static bool locked;
+static BYTE outfit_entity[0xb0], upgrade_component[0x60], weave_component[0x60];
+static BYTE upgrade_save[0x30], weave_save[0x38], upgrade_vt[8], weave_vt[8];
+static BYTE sockets[4][0x18], socket_definitions[4][0x38];
+static BYTE base_skills[0x30], path[0x40], stages[2][0x50], stats[6][0x30];
+static BYTE levels[10][0x30], descriptions[6][0x40], skill_text[6][0x10], skill_vt[0x28], skill_art[6][0x30];
+static Object base_rows[4], stage_rows[2][6], stage_refs[]={stages[0],stages[1]};
+static int skill_lookups;
+static const char *const skill_labels[]={"Power Attack+","Resonator Buildup","Resonator Damage","Valor Surge Master","Resonator Blast+","Energized Duration"};
+static Object base_for(Object res) { assert(res==resources[1] || res==resources[2] || res==resources[3]); ++skill_lookups; return base_skills; }
+static Object upgrades_for(Object res) { assert(res==resources[1]); return path; }
+static char **skill_string(Object text,char **out) { *out=(char *)ref_at(text,8); return out; }
+static Object saved_data[] = {upgrade_save, NULL, weave_save};
+static Object upgrade_type(Object data) { assert(data==upgrade_save); return game+0x21e9de0; }
+static Object weave_type(Object data) { assert(data==weave_save); return game+0x21e6fa0; }
+static int max_upgrade(Object item) { assert(item==items[1] || item==items[3]); return 5; }
+
+static void put(Object o, size_t n, Object value) { *(Object *)(o+n) = value; }
+static Object fake_player(int index) { assert(!index); return player; }
+static Object fake_component(Object store, Object type)
+{
+    if (store == outfit_entity+0xa0) {
+        if (type == game+0x21e9230) return upgrade_component;
+        assert(type==game+0x21e71b0);
+        return weave_component;
+    }
+    assert(store == actor+0xa0);
+    if (type == game+0x21e41d0) return inventory;
+    if (type == game+0x21cad60) return outfit;
+    assert(type == game+0x21e7310);
+    return equipment;
+}
+static Object fake_settings(Object r) { assert(r); return settings; }
+static int fake_slot(Object o, Object s) { assert(o == outfit && s == slot); return 0; }
+static int fake_item_index(Object e, Object item) { assert(e == equipment); return item == items[active_index] ? 0 : -1; }
+static bool fake_equip(Object a, Object item, Object s, bool look)
+{
+    assert(a == actor && s == slot && !look);
+    ++equip_count;
+    last_equipped = item;
+    return true;
+}
+static int global_key(const InventoryMap *m, const ItemId *id) { assert(m->used == 1 && (Object)id == game+0x1831870); return 0; }
+static bool fact(Object c, const ItemId *id, BYTE *v) { assert(c == context && same_id(id,&disabled_fact)); *v = locked; return true; }
+static void fake_name(char **s, Object res, BYTE full) { assert((full!=0)==(res!=resources[8] && res!=resources[9])); *s = (char *)ref_at(res,0x48); }
+static void fake_string(char **s, const char *text) { *s = (char *)text; }
+static void drop_string(char **s) { *s = NULL; }
+static int get_slot(void *unused, int p) { assert(!unused && !p); return 0; }
+static bool buttons(void *unused, int n, BYTE *out) { assert(!unused && !n); memcpy(out,sample,sizeof sample); return true; }
+static float *axis(Object input, float *out, int n)
+{
+    assert(input == input_state && n==2);
+    int owner = *wheel_axis_owner(input);
+    assert(owner != -1);
+    if (owner == n) memcpy(out,stick,sizeof stick);
+    else memset(out,0,sizeof stick);
+    return out;
+}
+static char **class_name(Object resource,char **value)
+{
+    assert(resource == localized_name);
+    *value = "Warrior";
+    return value;
+}
+static bool slot_pressed(Object input,Object action)
+{
+    assert(input==input_state && action>=actions && action<actions+6);
+    int i=(int)(action-actions), key=0x20+action_keys[i];
+    return !masked[i] && sample[key] && !last_buttons[key];
+}
+static void mask_slot(Object input,Object action,BYTE mode,BYTE *flags)
+{
+    assert(input==input_state && mode==3 && flags && !*flags);
+    masked[action-actions]=true;
+}
+static void stock_aim(Object c, Object input)
+{
+    assert(c==controller && input);
+    ++hover_count;
+    if (*(uint64_t *)(c+0x98)==CLOSED_TIME || c[0xa0]) return;
+    for (int i=0;i<6;++i) {
+        if (!masked[i] && sample[0x20+action_keys[i]]) {
+            masked[i]=true; last_weapon_slot=i; ++weapon_selections;
+            break;
+        }
+    }
+}
+static void stock_dispatch(Object c, int action) { assert(c==controller); last_action = action; }
+static Object icon_for(Object item) { return item; }
+
+static BYTE manager[0x210], logic[0x298], templates[168*6], stock[0x170], donor[0xd8], frame[0x170];
+static BYTE window[8], display[8], prefs[8], window_vt[0xb0], display_vt[0x190], prefs_vt[0x200];
+static Object stock_children[96], children[96], configs[96], widgets[96];
+static BYTE level_template[0xd8], weave_template[0xd8], diamond_empty[0x40], diamond_full[0x40];
+static BYTE weave_locked[0x40], weave_empty[0x40], weave_full[0x40];
+static BYTE divider_template[0xd8], divider_art[0x40];
+static int node_count;
+static Point mouse;
+static char last_title[256], last_prompt[128], last_category[128];
+static char label_text[128][256];
+
+static void hud_objects(Object c, Object *m, Object *cfg) { assert(c==controller); *m=manager; *cfg=logic; }
+static Object hud_root(Object m, Object cfg) { assert(m==manager && cfg==donor); return stock; }
+static Object make_resource(Object type)
+{
+    assert(type==game+GROUP_TYPE || type==game+IMAGE_TYPE || type==game+TEXT_TYPE);
+    return calloc(1,0xe0);
+}
+static void drop_resource(Object res)
+{
+    assert(res);
+    for (int i=0; i<6; ++i)
+        if (res==skill_art[i]) assert(InterlockedDecrement((volatile LONG *)(res+0x18))>=0);
+}
+static Object attach(Object parent, Object cfg)
+{
+    assert(node_count < (int)ARRAYSIZE(configs));
+    Object element = calloc(1,0x260);
+    assert(element);
+    configs[node_count] = cfg;
+    widgets[node_count++] = element;
+    put(element,0x28,cfg);
+    put(element,0x40,parent);
+    put(element,0x50,(Object)children);
+    *(int *)(element+0x248)=15;
+    int ix = (*(int *)(parent+0x48))++;
+    ((Object *)ref_at(parent,0x50))[ix] = element;
+    return element;
+}
+static int visibility_calls;
+static void show(Object el, bool shown, float t) { assert(el && t==0); el[0x78]=shown; ++visibility_calls; }
+static bool text_to(Object el, char **s)
+{
+    Object cfg=ref_at(el,0x28);
+    int mode=*(int *)(cfg+0xc8);
+    /* In 0.1.1 this first SetText measured a fixed 36-unit glyph against
+       a 22-unit box, even on a hidden element. Native mode 5 never returned. */
+    assert(mode!=5);
+    assert(!strstr(*s,"Key_Special_Check"));
+    assert(!strstr(*s,"<input-action-icon name=WeaponSlot"));
+    if (el==hud.prompt || el==hud.pages) assert(mode==0);
+    if (el==hud.title || el==hud.category) assert(mode==1);
+    snprintf(label_text[cfg[23]],sizeof label_text[0],"%s",*s);
+    if (mode==1) *(float *)(el+0x20)=(float)strlen(*s) * *(int *)(el+0x248)*0.6f;
+    if (el==hud.title) snprintf(last_title,sizeof last_title,"%s",*s);
+    if (el==hud.prompt) snprintf(last_prompt,sizeof last_prompt,"%s",*s);
+    if (el==hud.category) snprintf(last_category,sizeof last_category,"%s",*s);
+    return true;
+}
+static void texture(Object el, Object tex) { assert(el && tex); put(el,0x148,tex); }
+static void fake_layout(Object el) { assert(*(int *)(ref_at(el,0x28)+0xc8)==1); }
+static void fake_resize(Object el)
+{
+    const char *text = label_text[ref_at(el,0x28)[23]];
+    *(float *)(el+0x20)=(float)strlen(text) * *(int *)(el+0x248)*0.6f;
+}
+static float *position(Object el, float *out, bool centred)
+{
+    assert(centred);
+    memset(out,0,4*sizeof *out);
+    for (; el; el=ref_at(el,0x40)) {
+        Object cfg = ref_at(el,0x28);
+        out[0] += *(float *)(cfg+0x40);
+        out[1] += *(float *)(cfg+0x44);
+    }
+    return out;
+}
+static Object frame_for(Object tree, Object cfg) { assert(tree==frame && cfg==donor); return frame; }
+static void convert(Object d, float *x, float *y, float aspect) { assert(d==display && aspect>1); *x *= 960; *y *= 540; }
+static void get_mouse(Object d, float *x, float *y) { assert(d==display); *x=mouse.x; *y=mouse.y; }
+static void move_mouse(Object d, float x, float y) { (void)d; (void)x; (void)y; assert(!"Outfit wheel warped the mouse"); }
+static bool special(Object p) { assert(p==prefs); return false; }
+static const int *origin(Object w) { static const int zero[2]; assert(w==window); return zero; }
+
+static void sites(const char *path)
+{
+    wchar_t wide[512];
+    assert(MultiByteToWideChar(CP_UTF8,0,path,-1,wide,ARRAYSIZE(wide)) && supported_game(wide));
+    HANDLE file = CreateFileW(wide,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
+    assert(file!=INVALID_HANDLE_VALUE);
+    HANDLE map = CreateFileMappingW(file,NULL,PAGE_READONLY|SEC_IMAGE_NO_EXECUTE,0,0,NULL);
+    assert(map);
+    Object image = MapViewOfFile(map,FILE_MAP_READ,0,0,0);
+    assert(image && matching_sites(image));
+    UnmapViewOfFile(image); CloseHandle(map); CloseHandle(file);
+}
+static void globals_page(size_t at)
+{
+    assert(VirtualAlloc(game + (at & ~(size_t)0xfff),4096,MEM_COMMIT,PAGE_READWRITE));
+}
+
+static void setup(void)
+{
+    game = VirtualAlloc(NULL,0x8990000,MEM_RESERVE,PAGE_NOACCESS);
+    assert(game);
+    globals_page(0x897a600); globals_page(0x2343800); globals_page(0x1831870);
+    globals_page(0x8983150);
+    put(game,0x8983150,economy); put(economy,0x1c0,palette_ref); put(palette_ref,0,palette);
+    *(float *)(palette+0x40+6*16)=0.56f;
+    put(input_state,0x4870,axis_config); put(axis_config,0x88,axis_binding);
+    put(controller,0x30,weapon_config);
+    for (int i=0; i<6; ++i) put(weapon_config,0xb8+8*i,actions+i);
+    *(int *)(axis_binding+0x28)=1;
+    put(game,0x897a600,mgr); put(game,0x2343800,display); put(game,0x2343750,prefs); put(game,0x23437c8,window);
+    put(display,0,display_vt); put(prefs,0,prefs_vt); put(window,0,window_vt);
+    put(display_vt,0x168,(Object)convert); put(display_vt,0x170,(Object)get_mouse); put(display_vt,0x148,(Object)move_mouse);
+    put(prefs_vt,0x1f0,(Object)special); put(window_vt,0xa8,(Object)origin);
+    put(manager,0x1c0,frame); put(manager,0x1f0,frame); put(frame,0x28,donor);
+    *(float *)(frame+0x20)=1920; *(float *)(frame+0x24)=1080;
+    put(stock,0x28,donor); put(stock,0x50,(Object)stock_children); put(donor,0xb8,frame);
+    put(logic,0x70,donor); put(logic,0xf0,donor); put(logic,0xf8,donor);
+    put(logic,0x160,donor);
+    put(donor,0,game+IMAGE_TYPE); put(divider_template,0,game+IMAGE_TYPE);
+    put(divider_template,0xb8,divider_art);
+    *(float *)(divider_template+0x8c)=0.53333336f;
+    *(float *)(divider_template+0x98)=*(float *)(divider_template+0x9c)=90;
+    put(logic,0x238,level_template); put(level_template,0xb8,diamond_empty); put(logic,0x248,diamond_full);
+    put(logic,0x198,weave_template); put(weave_template,0xb8,weave_locked);
+    put(logic,0x1a8,weave_empty); put(logic,0x1b0,weave_full);
+    *(float *)(weave_template+0x80)=0.48675f;
+    *(float *)(logic+0x1c0+5*16)=0.4f;
+    donor[0xc8]=donor[0xc9]=1;
+    for (int i=0; i<6; ++i) put(templates+i*0xa8,0x40,donor);
+    put(logic,0x290,templates); *(int *)(logic+0x288)=6; put(templates,0x10,donor); put(templates,0x30,donor);
+    put(player,0x48,actor); put(controller,0x48,actor); actor[8]=4;
+    put(outfit,0x30,config); put(config,0,game+0x194aa40); put(config,0x60,slot);
+    memcpy(slot+8,&outfit_slot_id,16);
+    *(InventoryMap *)(inventory+0x60)=(InventoryMap){stacks,10,16};
+    *(InventoryMap *)(mgr+0x18)=(InventoryMap){&global_context,1,1};
+    global_context.item=context; global_context.hash=1;
+    *(int *)(settings+0x28)=1; put(settings,0x30,(Object)parts); put(part,0x20,slot);
+    put(handle,0,record); put(record,0x20,entity); record[0x10]=73;
+    memcpy(class_tag+8,&class_tags[2],sizeof(ItemId));
+    put(class_tag,0x20,description); put(description,0x20,localized_name);
+    put(localized_name,0,text_vt); put(text_vt,0x20,(Object)class_name);
+    for (int i=0; i<10; ++i) {
+        stacks[i].hash=1; stacks[i].item=items[i]; stacks[i].key.bytes[0]=73;
+        items[i][8]=(BYTE)(i+1); *(int *)(items[i]+0x50)=1;
+        put(items[i],0x48,handles[i]); put(handles[i],0,records[i]);
+        *(uint64_t *)(handles[i]+8)=(uint64_t)0x80 << 52;
+        put(records[i],0x20,resources[i]); put(resources[i],0x20,handle);
+        resources[i][0xb0]=3; resources[i][0xd2]=5;
+        resources[i][0xd1]=6;
+        if (i != 2) {
+            *(int *)(resources[i]+0xd8)=ARRAYSIZE(tag_list);
+            put(resources[i],0xe0,(Object)tag_list);
+        }
+        snprintf(names[i],sizeof names[i],"Outfit %d",i); put(resources[i],0x48,(Object)names[i]);
+    }
+    memcpy(resources[8]+8,&excluded[0],16); resources[9][0xd2]=1;
+    maximum_upgrade=max_upgrade;
+    put(items[1],0x88,outfit_entity);
+    *(int *)(upgrade_component+0x54)=1;
+    *(int *)(weave_component+0x50)=*(int *)(weave_component+0x54)=4;
+    put(weave_component,0x58,(Object)sockets);
+    for (int i=0; i<4; ++i) {
+        put(sockets[i],0x10,socket_definitions[i]); socket_definitions[i][0x30]=i!=3;
+    }
+    strcpy(names[8],"Elite Valor"); strcpy(names[9],"Melee Damage +2");
+    put(sockets[0],0,items[8]); /* Authored weave still locked. */
+    sockets[1][8]=sockets[2][8]=1;
+    put(sockets[2],0,items[9]); resources[9][0xd1]=5;
+    sockets[3][8]=1; put(sockets[3],0,items[8]); /* Non-player socket. */
+    put(items[3],0x80,(Object)saved_data); *(int *)(items[3]+0x78)=*(int *)(items[3]+0x7c)=3;
+    put(upgrade_save,0,upgrade_vt); put(upgrade_vt,0,(Object)upgrade_type);
+    *(int *)(upgrade_save+0x20)=-1;
+    put(weave_save,0,weave_vt); put(weave_vt,0,(Object)weave_type);
+    *(int *)(weave_save+0x20)=*(int *)(weave_save+0x24)=1;
+    put(weave_save,0x28,(Object)sockets);
+    put(items[5],0x80,(Object)&saved_data[2]); *(int *)(items[5]+0x78)=*(int *)(items[5]+0x7c)=1;
+    skill_settings=base_for; upgrade_settings=upgrades_for;
+    for (int i=1; i<=3; ++i) {
+        *(int *)(resources[i]+0x38)=*(int *)(resources[i]+0x3c)=1;
+        put(resources[i],0x40,(Object)parts);
+    }
+    *(int *)(base_skills+0x20)=*(int *)(base_skills+0x24)=4; put(base_skills,0x28,(Object)base_rows);
+    *(int *)(path+0x30)=*(int *)(path+0x34)=2; put(path,0x38,(Object)stage_refs);
+    put(skill_vt,0x20,(Object)skill_string);
+    for (int i=0; i<6; ++i) {
+        stats[i][8]=(BYTE)(30+i); put(stats[i],0x28,descriptions[i]);
+        put(descriptions[i],0x20,skill_text[i]); put(descriptions[i],0x38,skill_art[i]);
+        put(skill_text[i],0,skill_vt); put(skill_text[i],8,(Object)skill_labels[i]);
+        if (i<4) {
+            base_rows[i]=levels[i];
+            put(levels[i],0x20,stats[i]); *(int *)(levels[i]+0x28)=i==0 ? 2 : 1;
+        }
+        stage_rows[1][i]=levels[4+i];
+        put(levels[4+i],0x20,stats[i]);
+        *(int *)(levels[4+i]+0x28)=i>=4 ? 2 : 1;
+    }
+    /* The first upgrade already listed Buildup; it must not be counted twice. */
+    stage_rows[0][0]=levels[5];
+    *(int *)(stages[0]+0x40)=*(int *)(stages[0]+0x44)=1; put(stages[0],0x48,(Object)stage_rows[0]);
+    *(int *)(stages[1]+0x40)=*(int *)(stages[1]+0x44)=5; put(stages[1],0x48,(Object)&stage_rows[1][1]);
+    local_player=fake_player; component=fake_component; outfit_settings=fake_settings;
+    slot_index=fake_slot; item_index=fake_item_index; equip_item=fake_equip;
+    find_key=global_key; read_bool=fact; display_name=fake_name; release_string=drop_string; item_icon=icon_for;
+    hud_parts=hud_objects; hud_find=hud_root; construct=make_resource; release=drop_resource; add_child=attach;
+    visible=show; set_text=text_to; make_string=fake_string; set_texture=texture; hud_position=position; find_child=frame_for;
+    layout_text=fake_layout; resize_text=fake_resize;
+    input_slot=get_slot; read_buttons=buttons; read_axis=axis; stock_hover=stock_aim; stock_action=stock_dispatch;
+    action_pressed=slot_pressed; consume_action=mask_slot;
+    controls[0]=(Controls){binding("Shift",false),binding("B",false)};
+    controls[1]=(Controls){binding("LeftStick",true),binding("RightStick",true)};
+    active_index=1;
+}
+
+static int starting_owner = -1;
+static void tick(void)
+{
+    int *owners = (int *)(input_state+0x48b0);
+    int slot = *(int *)(axis_binding+0x28);
+    if (axis_config[0xc0]==1 || (axis_config[0xc0]==2 && input_state[0x4878])) slot ^= 1;
+    owners[0]=owners[1]=starting_owner;
+    for (int i=0;i<6;++i) if (!sample[0x20+action_keys[i]]) masked[i]=false;
+    int before=hover_count;
+    update_hover(controller,input_state);
+    memcpy(last_buttons,sample,sizeof sample);
+    if (hover_count==before) assert(owners[slot]==2);
+    else assert(owners[slot]==starting_owner);
+    assert(owners[1-slot]==starting_owner);
+}
+static void press(int code) { sample[0x20+code]=1; tick(); sample[0x20+code]=0; tick(); }
+static void open_wheel(int time, bool pad)
+{
+    memset(sample,0,sizeof sample); sample[0x1b8]=!pad;
+    mouse=(Point){960,540}; /* Stock open transition centres the pointer. */
+    *(uint64_t *)(controller+0x98)=(uint64_t)time;
+    tick();
+    assert(session.open && !session.focus && outfits.count==8 && outfits.equipped==1);
+}
+static void close_wheel(int action, bool permitted)
+{
+    _Alignas(16) BYTE stack[0x320]={0};
+    BYTE *caller_sp = stack+8;
+    put(stack,0,game+0x1226d6b);
+    caller_sp[0x30]=1;
+    caller_sp[0x300]=(BYTE)permitted;
+    *(uint64_t *)(controller+0x98)=CLOSED_TIME;
+    dispatch_from_game(controller,action,caller_sp);
+    assert(!session.open);
+}
+static void point_at(int n)
+{
+    Projection view;
+    assert(projection(&view) && screen_point(&view,hud.icon[n],&mouse));
+    tick();
+}
+
+int main(int argc, char **argv)
+{
+    if (argc==6 && !strcmp(argv[1],"--bindings")) {
+        load_controls();
+        assert(controls[0].focus.code[0]==atoi(argv[2]) && controls[0].page.code[0]==atoi(argv[3]));
+        assert(controls[1].focus.code[0]==atoi(argv[4]) && controls[1].page.code[0]==atoi(argv[5]));
+        puts("Loaded expected bindings from the INI beside the module.");
+        return 0;
+    }
+    assert(argc==2); sites(argv[1]); setup();
+    assert(binding("F12",false).code[0]==155 && binding("Mouse4",false).code[0]==204);
+    assert(!strcmp(binding("Equals",false).label,"<icon name=Key_Local_Sym_Equals>"));
+    assert(!strcmp(binding("LCtrl",false).label,"<icon name=Key_Lctrl>"));
+    assert(!strcmp(binding("Grave",false).label,"<icon name=Key_Oquote>"));
+    assert(binding("CapsLock",false).code[0]==130 && !strcmp(binding("CapsLock",false).label,"<icon name=Key_Capslock>"));
+    assert(binding("BadKey",false).code[0]<0 && binding("None",true).code[0]<0);
+    for (int i=0; i<6; ++i) assert(sector_for(sector_x[i],sector_y[i],1)==i);
+    assert(sector_for(0,0,1)==-1);
+
+    bool rebuilt = false;
+    assert(attach_hud(controller,&rebuilt) && rebuilt && !hud.weave_divider && !hud.skill_divider);
+    stock[8]++;
+    put(logic,0x188,slot); /* Wrong resource type must not be read as an image. */
+    assert(attach_hud(controller,&rebuilt) && !hud.weave_divider && !hud.skill_divider);
+    stock[8]++;
+    put(logic,0x188,divider_template);
+    controller[0xa0]=1; *(uint64_t *)(controller+0x98)=1;
+    sample[0x1b8]=1; sample[0x20+139]=1; tick();
+    assert(!session.open && hover_count==1);
+    controller[0xa0]=0; tick(); tick();
+    assert(session.open && !session.focus && hud.root[0x78]);
+    int attached_nodes=node_count;
+    Object upper=ref_at(hud.weave_divider,0x28), lower=ref_at(hud.skill_divider,0x28);
+    assert(ref_at(upper,0xb8)==divider_art && ref_at(lower,0xb8)==divider_art);
+    assert(*(float *)(upper+0x98)==0 && *(float *)(lower+0x98)==0);
+    assert(*(float *)(upper+0x8c)==0.53333336f && *(float *)(lower+0x8c)==0.53333336f);
+    assert(*(int *)(upper+0x50)==164 && *(float *)(upper+0x44)==21.5f && *(int *)(upper+0x54)==2);
+    assert(*(int *)(lower+0x50)==220 && *(float *)(lower+0x44)==237.5f && *(int *)(lower+0x54)==2);
+    Object wedge=ref_at(hud.base[0],0x28), icon=ref_at(hud.icon[0],0x28);
+    assert(*(float *)(wedge+0x44)==-184.375f && *(int *)(wedge+0x50)==232 && *(int *)(wedge+0x54)==102);
+    assert(mouse_target((Point){800,540})==POINTER_GAP && mouse_target((Point){810,540})==POINTER_WEAPON);
+    assert(wedge[0xc8] && wedge[0xc9] && !icon[0xc8] && !icon[0xc9]);
+    assert(hud.arrow[1][0x78] && hud.highlight[1][0x78]);
+    for (int i=0;i<node_count;++i) {
+        BYTE id=configs[i][23];
+        assert((id<41 || id>52) && (id<69 || id>74));
+    }
+    assert(hud.rarity[1][0x78] && *(float *)(hud.rarity[1]+0x80)==0.56f);
+    assert(ref_at(hud.portrait,0x148)==items[1] && hud.backdrop[0x78] && *(float *)(hud.backdrop+0x80)==0.56f);
+    assert(ref_at(hud.diamonds[1],0x148)==diamond_full && ref_at(hud.diamonds[2],0x148)==diamond_empty);
+    assert(hud.diamonds[4][0x78] && !hud.diamonds[5][0x78]);
+    assert(ref_at(hud.weaves[0],0x148)==weave_full && *(float *)(hud.weaves[0]+0x80)==0.4f);
+    assert(hud.details[1].weaves==1 && hud.details[3].weaves==0 && hud.details[5].weaves==0);
+    assert(hud.weaves[0][0x78] && !hud.weaves[1][0x78] && !hud.weaves[2][0x78]);
+    assert(*(float *)(hud.diamonds[0]+0xe0)<0 && *(float *)(hud.diamonds[4]+0xe0)>0);
+    assert(!strcmp(hud.details[1].weave[0].name,"Melee Damage +2"));
+    assert(hud.weave_name[0][0x78] && !hud.weave_name[1][0x78] && !hud.weave_name[2][0x78]);
+    assert(hud.weave_divider[0x78] && hud.skill_divider[0x78]);
+    assert(hud.details[1].skills==6 && hud.details[2].skills==4 && hud.details[3].skills==4);
+    for (int i=0; i<6; ++i) {
+        assert(hud.details[1].skill[i].rank==2 && hud.skill_name[i][0x78] && ref_at(hud.skill_icon[i],0x148)==skill_art[i]);
+        assert(*(float *)(hud.skill_name[i]+0xe4)==254+(i/2)*25);
+    }
+    assert(!strcmp(label_text[ref_at(hud.skill_name[0],0x28)[23]],"+2   Power Attack+"));
+    int reads=skill_lookups;
+    tick(); tick(); assert(skill_lookups==reads);
+    assert(!strcmp(last_category,"Warrior") && !hud.prompt[0x78]);
+    detail_label(hud.title,"Tenakth High Marshal With A Long Localized Name",hud.title_font);
+    assert(*(int *)(hud.title+0x248) < hud.title_font && *(float *)(hud.title+0x20)<=222);
+    detail_label(hud.title,"Outfit 1",hud.title_font); assert(*(int *)(hud.title+0x248)==hud.title_font);
+    int before_shift=visibility_calls;
+    sample[0x20+139]=0; tick(); press(139);
+    assert(!session.focus && session.sector==-1 && visibility_calls==before_shift);
+    int before=hover_count;
+    point_at(3); assert(session.sector==3 && !strcmp(last_title,"Outfit 3") && hover_count==before);
+    assert(skill_lookups==reads && !hud.skill_name[4][0x78] && !hud.skill_icon[5][0x78]);
+    assert(ref_at(hud.diamonds[0],0x148)==diamond_empty && !hud.weaves[1][0x78]);
+    assert(!hud.weaves[0][0x78] && !hud.weave_name[0][0x78]);
+    assert(!hud.weave_divider[0x78] && hud.skill_divider[0x78]);
+    point_at(1);
+    assert(hud.weave_name[0][0x78] && !strcmp(label_text[75],"Melee Damage +2"));
+    assert(!hud.weave_name[1][0x78] && !hud.weaves[1][0x78] && hud.weave_divider[0x78]);
+    point_at(3);
+    finish_action(controller,7,false); assert(last_action==0 && session.open && !equip_count);
+    close_wheel(6,true);
+    for (int i=0; i<6; ++i) assert(!*(LONG *)(skill_art[i]+0x18));
+    assert(last_action==0 && equip_count==1 && last_equipped==items[3]);
+
+    axis_config[0xc0]=1;
+    open_wheel(2,true); stick[0]=1; press(37); tick();
+    assert(session.focus && session.sector==-1);
+    stick[0]=0; tick(); stick[1]=1; tick(); assert(session.sector==0);
+    starting_owner=1; stick[1]=-1; tick(); assert(session.sector==0);
+    starting_owner=-1; stick[1]=1;
+    assert(!strcmp(last_prompt,"<icon name=Xbox_Left_Thumbstick_Button>"));
+    press(38); assert(session.page==1 && session.sector==-1);
+    stick[1]=0; tick(); stick[1]=1; tick();
+    /* Rehash two equal resource keys. Only the chosen instance can equip. */
+    InventorySlot tmp=stacks[6]; stacks[6]=stacks[7]; stacks[7]=tmp;
+    close_wheel(7,true); assert(equip_count==2 && last_equipped==items[6]);
+    axis_config[0xc0]=2; input_state[0x4878]=1;
+    sockets[0][8]=1; /* The preinstalled weave now grants its bonus. */
+    open_wheel(3,false); point_at(5);
+    assert(hud.weave_divider[0x78] && !hud.skill_divider[0x78]);
+    assert(hud.weaves[0][0x78] && hud.weave_name[0][0x78] && !strcmp(label_text[75],"Elite Valor"));
+    press(139); point_at(1); assert(session.sector==1);
+    assert(hud.details[1].weaves==2 && !strcmp(label_text[76],"Melee Damage +2"));
+    close_wheel(7,false); assert(equip_count==2);
+    sockets[0][8]=0;
+    input_state[0x4878]=0;
+    open_wheel(4,false); press(139); point_at(2); assert(!hud.category[0x78]); locked=true;
+    close_wheel(6,true); assert(equip_count==2); locked=false;
+    open_wheel(5,false); press(139); point_at(4); stacks[4].hash=0;
+    close_wheel(6,true); assert(equip_count==2); stacks[4].hash=1;
+    open_wheel(6,false); point_at(2); mouse=(Point){960,540}; tick();
+    assert(!session.focus); close_wheel(6,true); assert(last_action==6 && equip_count==2);
+    open_wheel(7,false); press(139); point_at(2); in_game=false; tick(); in_game=true; tick();
+    close_wheel(6,true); assert(equip_count==2 && last_action==0);
+    open_wheel(8,false); mouse=(Point){1800,900}; tick(); assert(session.sector==-1);
+    point_at(5); assert(session.sector==5);
+    actor[8]++; close_wheel(6,true); assert(equip_count==2);
+    controls[0].focus=binding("H",false); controls[0].page=binding("Mouse4",false);
+    open_wheel(9,false); press(139); assert(!session.focus);
+    press(173); press(204); assert(session.focus && session.page==1);
+    assert(!hud.prompt[0x78] && !hud.rarity[5][0x78]);
+    assert(hud.base[5][0x78] && !hud.highlight[5][0x78] && !hud.icon[5][0x78]);
+    point_at(5); assert(hud.arrow[5][0x78] && hud.highlight[5][0x78] && !hud.base[5][0x78]);
+    assert(!strcmp(last_title,"No Outfit Selected") && !hud.category[0x78]);
+    assert(!hud.portrait[0x78] && !hud.diamonds[0][0x78] && !hud.weaves[0][0x78]);
+    assert(!hud.weave_name[0][0x78] && !hud.skill_name[0][0x78] && !hud.skill_icon[0][0x78]);
+    assert(!hud.weave_divider[0x78] && !hud.skill_divider[0x78]);
+    close_wheel(6,true); assert(equip_count==2 && node_count==attached_nodes);
+    open_wheel(10,false); press(204); assert(session.focus && session.page==1);
+    action_keys[1]=155; /* Stock slot 2 has been rebound to F12. */
+    sample[0x20+173]=1; sample[0x20+155]=1; tick();
+    assert(session.focus && session.sector==1 && !strcmp(last_title,"Outfit 7") && !weapon_selections);
+    sample[0x20+173]=0; tick();
+    mouse=(Point){950,540}; tick();
+    assert(!session.focus && session.page==1 && !weapon_selections);
+    sample[0x20+155]=0; tick();
+    point_at(1); press(action_keys[2]);
+    assert(!session.focus && last_weapon_slot==2 && weapon_selections==1);
+    close_wheel(6,true); assert(last_action==6 && equip_count==2);
+    controls[0].focus=binding("Shift",false);
+    open_wheel(11,false); sample[0x20+140]=1; press(action_keys[4]); press(action_keys[3]);
+    sample[0x20+140]=0; tick(); tick();
+    assert(session.focus && session.sector==3 && weapon_selections==1);
+    close_wheel(6,true); assert(equip_count==3 && last_equipped==items[3] && last_action==0);
+    open_wheel(12,false); point_at(1); mouse=(Point){780,540}; tick();
+    assert(session.focus && session.sector==-1);
+    close_wheel(6,true); assert(equip_count==3 && last_action==0);
+    for (int i=0;i<6;++i) {
+        open_wheel(13+i,false); sample[0x20+139]=1; press(action_keys[i]);
+        assert(session.focus && session.sector==i);
+        close_wheel(7,false);
+    }
+    stacks[6].hash=stacks[7].hash=0;
+    memset(sample,0,sizeof sample); sample[0x1b8]=1;
+    *(uint64_t *)(controller+0x98)=22; tick();
+    assert(outfits.count==6 && !hud.pages[0x78]);
+    press(204); assert(session.page==0 && !session.focus);
+    close_wheel(6,true);
+    tick(); /* Closed-wheel input goes straight back to the game. */
+    assert(!session.open);
+    *(int *)(axis_binding+0x28)=-1;
+    assert(!wheel_axis_owner(input_state));
+    *(int *)(axis_binding+0x28)=2;
+    assert(!wheel_axis_owner(input_state));
+    put(axis_config,0x88,NULL);
+    assert(!wheel_axis_owner(input_state));
+    free(outfits.items);
+    for (int i=0;i<node_count;++i) { free(widgets[i]); free(configs[i]); }
+    VirtualFree(game,0,MEM_RELEASE);
+    puts("Passed installed Steam image, native dividers, active-only weaves, six skill ranks, ring geometry, texture ownership, paging and release isolation.");
+    return 0;
+}
