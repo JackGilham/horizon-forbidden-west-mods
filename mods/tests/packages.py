@@ -1,10 +1,32 @@
 """Check the packaged loader entry points in a disposable non-game Windows host."""
 import ctypes
+from configparser import ConfigParser
+from hashlib import sha256
+import struct
 import sys
 import tempfile
 from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import ZipFile
+
+
+def verify_snapmaw_stream(module):
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.FindResourceW.restype = kernel.LoadResource.restype = kernel.LockResource.restype = ctypes.c_void_p
+    handle = ctypes.c_void_p(module._handle)
+    resource = ctypes.c_void_p(kernel.FindResourceW(handle, ctypes.c_void_p(204), ctypes.c_void_p(10)))
+    assert resource.value
+    count = kernel.SizeofResource(handle, resource)
+    loaded = ctypes.c_void_p(kernel.LoadResource(handle, resource))
+    assert loaded.value
+    address = kernel.LockResource(loaded)
+    assert address and count >= 56
+    recipe = ctypes.string_at(address, count)
+    magic, length, commands, digest, literal, offset, size = struct.unpack_from("<4sII32sIII", recipe)
+    dsar = recipe[56:]
+    assert (magic, commands, literal, offset) == (b"PWR1", 1, 0xffffffff, 0)
+    assert length == size == len(dsar) and sha256(dsar).digest() == digest
+    assert struct.unpack_from("<4sI", dsar) == (b"DSAR", 0x10003)
 
 
 def verify(archive_path):
@@ -21,16 +43,28 @@ def verify(archive_path):
         files = config.findall("requiredInstallFiles/file")
         version_tuple = tuple(map(int, version.split(".")))
         weapon_ranges = title in ("Weapon Ranges", "Increased Weapon Ranges")
-        has_config = (weapon_ranges or title in ("Sharpshot Range", "Shieldwing Glide", "Climbing Assist") or (title == "Extended Focus" and version_tuple >= (1, 1, 0))
+        has_config = (weapon_ranges or title in ("Sharpshot Range", "Shieldwing Glide", "Climbing Assist", "Outfit Wheel") or (title == "Extended Focus" and version_tuple >= (1, 1, 0))
+                      or (title == "Valor Surge Switcher" and version_tuple >= (0, 3, 0))
+                      or (title == "Upgrade Shopping List" and version_tuple >= (1, 4, 0))
                       or (title == "Recover Detached Machine Parts" and version_tuple >= (1, 1, 0)))
         assert len(files) == (2 if has_config else 1)
         if has_config:
             settings = "plugins/" + ("WeaponRanges" if weapon_ranges else title.replace(" ", "")) + ".ini"
             assert files[1].get("source") == files[1].get("destination") == settings.replace("/", chr(92))
             defaults = {"Sharpshot Range": [b"RangeMetres=120"], "Recover Detached Machine Parts": [b"RangeMetres=75"],
+                        "Upgrade Shopping List": [b"[Display]", b"ShowAllParts=0"],
+                        "Outfit Wheel": [b"OutfitModifier=Shift" if version_tuple >= (0, 1, 1) else b"SwitchWheel=G",
+                                         b"NextPage=B", b"SwitchWheel=LeftStick", b"NextPage=RightStick"],
+                        "Valor Surge Switcher": [b"PreviousSurge=T", b"NextSurge=Y",
+                                                 b"PreviousSurge=DPadUp", b"NextSurge=DPadDown"],
                         "Extended Focus": [b"HighlightSeconds=5"], "Shieldwing Glide": [b"[Shieldwing]", b"Gravity=-1"],
                         "Climbing Assist": [b"[Climbing]", b"UpwardSidewaysMetres=0.40", b"CameraScoreMultiplier=0.75",
                                             b"TargetHoldSeconds=0.15"]}
+            if title == "Valor Surge Switcher":
+                ini = ConfigParser(interpolation=None)
+                ini.read_string(archive.read(settings).decode("ascii"))
+                assert dict(ini["Keyboard"]) == {"previoussurge": "T", "nextsurge": "Y"}
+                assert dict(ini["Controller"]) == {"previoussurge": "DPadUp", "nextsurge": "DPadDown"}
             if weapon_ranges:
                 defaults[title] = [b"SharpshotBow=Stock", b"AdvancedPlasmaPrecisionArrows=Inherit",
                                    b"BracedShot=Stock", b"HighVolley=Stock"]
@@ -48,16 +82,31 @@ def verify(archive_path):
                                     b"TagFadeDistanceMetres=126"]
             if title == "Extended Focus" and version_tuple >= (1, 3, 3):
                 defaults[title] += [b"[Rangefinder]", b"Enabled=1"]
+            if title == "Extended Focus" and version_tuple >= (1, 3, 5):
+                defaults[title] += [b"SizePercent=150"]
+            if title == "Extended Focus" and version_tuple >= (1, 4, 0):
+                ini = ConfigParser(interpolation=None)
+                ini.read_string(archive.read(settings).decode("ascii"))
+                assert ini["TagDistances"].getboolean("Enabled") and ini["Rangefinder"].getboolean("Enabled")
+                assert ini["FocusPing"].getboolean("WhileAimingBow")
+                if version_tuple >= (1, 5, 0):
+                    assert ini["ObjectTags"].getboolean("Enabled")
+                if version_tuple >= (1, 7, 0):
+                    assert ini["CompassWaypoint"].getboolean("Enabled")
+                assert [n for n in archive.namelist() if n.endswith(".dll")] == ["plugins/ExtendedFocus.dll"]
             assert set(defaults[title]) <= set(archive.read(settings).splitlines())
         entry = files[0]
         assert entry.get("source") == entry.get("destination")
         name = entry.get("source").replace(chr(92), "/")
-        legacy_stems = {"Untimed Hunting Ground Stripes": "UntimedHuntingGrounds",
-                        "Untimed Arena Medals": "UntimedArena"}
-        stem = "SharpshotRange" if weapon_ranges else legacy_stems.get(title, title.replace(" ", ""))
+        dll_stems = {"Untimed Hunting Ground Stripes": "UntimedHuntingGrounds",
+                     "Untimed Arena Medals": "UntimedArena",
+                     "Weapon Techniques per Ammo Type": "WeaponTechniquesPerAmmoType"}
+        stem = "SharpshotRange" if weapon_ranges else dll_stems.get(title, title.replace(" ", ""))
         assert name == "plugins/" + stem + ".dll"
         module = ctypes.WinDLL(str(Path(archive.extract(name, temp)).resolve()))
         try:
+            if title == "Purgewater Snapmaw" and version_tuple >= (0, 2, 3):
+                verify_snapmaw_stream(module)
             slots = (ctypes.c_void_p * 5)(0, 1, 2, 3, 4)
             module.plugin_initialize.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
             module.plugin_initialize.restype = None

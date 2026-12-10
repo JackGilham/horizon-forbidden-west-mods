@@ -2,6 +2,7 @@
 import argparse
 from hashlib import sha256
 from pathlib import Path
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -17,14 +18,23 @@ MODS = {
     "ExtendedFocus": "Extended Focus",
     "ShieldwingGlide": "Shieldwing Glide",
     "ClimbingAssist": "Climbing Assist",
+    "CliffRoutePrototype": "Cliff Route Prototype",
     "ModSettings": "Mod Settings",
+    "WeaponTechniquesPerAmmoType": "Weapon Techniques per Ammo Type",
+    "ValorSurgeSwitcher": "Valor Surge Switcher",
+    "OutfitWheel": "Outfit Wheel",
+    "GhostProgression": "Ghost Progression",
+    "PurgewaterSnapmaw": "Purgewater Snapmaw",
 }
 MINHOOK_SHA = "172708123daa0c98d20d3a980b16a50be14af243dc95dee6f79c24193ad010e4"
+PRIVATE_MODS = {"MachineLab": ("Machine Lab", "0.1.0")}
 RELEASES = {"UntimedHuntingGrounds": "1.0.0", "RecoverDetachedMachineParts": "1.1.0",
-            "SmartStashRestock": "1.0.0", "UpgradeShoppingList": "1.2.1",
-            "SharpshotRange": "2.1.1", "ExtendedFocus": "1.3.3", "ShieldwingGlide": "1.1.0",
-            "ClimbingAssist": "1.0.0"}
-PLAYTEST_VERSIONS = {"ModSettings": "0.2.2"}
+            "SmartStashRestock": "1.0.0", "UpgradeShoppingList": "1.5.0",
+            "SharpshotRange": "2.1.1", "ShieldwingGlide": "1.1.0", "ExtendedFocus": "1.8.1",
+            "ClimbingAssist": "1.0.0", "WeaponTechniquesPerAmmoType": "1.0.0", "OutfitWheel": "1.0.1"}
+PLAYTEST_VERSIONS = {"ModSettings": "0.2.2", "CliffRoutePrototype": "0.2.2",
+                     "ValorSurgeSwitcher": "0.5.2", "GhostProgression": "0.1.0",
+                     "PurgewaterSnapmaw": "0.2.3"}
 
 
 def xml(root):
@@ -33,6 +43,9 @@ def xml(root):
 
 
 def archive_path(name):
+    if name in PRIVATE_MODS:
+        title, version = PRIVATE_MODS[name]
+        return ROOT / "dev" / f"{title}-{version}.zip"
     title = MODS[name]
     version = RELEASES.get(name)
     if version:
@@ -44,7 +57,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("zig", type=Path)
     parser.add_argument("minhook_zip", type=Path, help="upstream MinHook v1.3.4 source ZIP")
-    parser.add_argument("--only", choices=MODS)
+    parser.add_argument("--only", choices=[*MODS, *PRIVATE_MODS])
     args = parser.parse_args()
     zig = str(args.zig.resolve())
     if subprocess.check_output([zig, "version"], text=True).strip() != "0.14.1":
@@ -56,23 +69,40 @@ def main():
         with zipfile.ZipFile(args.minhook_zip) as source:
             source.extractall(tmp)
         dep = tmp / "minhook-1.3.4"
-        for name, title in MODS.items():
+        builds = {args.only: PRIVATE_MODS[args.only][0]} if args.only in PRIVATE_MODS else MODS
+        for name, title in builds.items():
             if args.only and args.only != name:
                 continue
             dll = tmp / (name + ".dll")
-            version = RELEASES.get(name) or PLAYTEST_VERSIONS[name]
+            version = PRIVATE_MODS[name][1] if name in PRIVATE_MODS else RELEASES.get(name) or PLAYTEST_VERSIONS[name]
             filename = archive_path(name)
             filename.parent.mkdir(exist_ok=True)
             flags = [zig, "cc", "-target", "x86_64-windows-gnu", "-std=c11", "-Os",
                      "-shared", "-s", "-Wall", "-Wextra", "-Werror"]
             dependency = name in {"SmartStashRestock", "RecoverDetachedMachineParts",
-                                  "UpgradeShoppingList", "ExtendedFocus", "ClimbingAssist", "SharpshotRange"}
+                                  "UpgradeShoppingList", "ExtendedFocus", "ClimbingAssist", "SharpshotRange",
+                                  "WeaponTechniquesPerAmmoType", "CliffRoutePrototype", "ValorSurgeSwitcher",
+                                  "OutfitWheel", "GhostProgression", "PurgewaterSnapmaw", "MachineLab"}
             if dependency:
                 flags += ["-I", str(dep / "include")]
                 for unit in ("buffer.c", "hook.c", "trampoline.c", "hde/hde64.c"):
                     flags.append(str(dep / "src" / unit))
             template = (ROOT / "version.rc.in").read_text(encoding="utf-8")
             rc = tmp / (name + ".rc")
+            if name == "PurgewaterSnapmaw":
+                assets = ROOT / name / "assets"
+                for number, asset in enumerate(("graph.pws", "links.pws", "payload.pwr"), 201):
+                    template += f'\n{number} RCDATA "{(assets / asset).as_posix()}"\n'
+                stream = (assets / "sac_surface.core.stream").read_bytes()
+                if stream[:8] != struct.pack("<4sI", b"DSAR", 0x10003):
+                    raise ValueError("Expected the authored Snapmaw texture stream")
+                # Use the same hashed, atomically installed archive recipe as
+                # the machine payload. The private DSAR is already encoded.
+                stream_recipe = tmp / "sac_stream.pwr"
+                stream_recipe.write_bytes(struct.pack("<4sII32sIII", b"PWR1", len(stream), 1,
+                                                      sha256(stream).digest(), 0xffffffff, 0, len(stream)) + stream)
+                template += f'\n204 RCDATA "{stream_recipe.as_posix()}"\n'
+                flags.extend(str(ROOT / name / unit) for unit in ("Assets.c", "Telemetry.c"))
             rc.write_text(template.replace("@TUPLE@", version.replace(".", ",") + ",0")
                           .replace("@VERSION@", version).replace("@TITLE@", title)
                           .replace("@DLL@", dll.name), encoding="ascii")
@@ -89,11 +119,26 @@ def main():
                 for unit in ("NativePane", "NativeControls", "ControlsView", "Keyboard"):
                     flags.append(str(ROOT / name / (unit + ".c")))
                 flags.append("-lc++")
+            if name == "MachineLab":
+                flags.extend(str(ROOT / name / unit) for unit in ("Panel.c", "PlayerTools.c", "Spawning.c"))
             if name == "SharpshotRange":
                 flags.append(str(ROOT / name / "WheelRange.c"))
+            if name == "WeaponTechniquesPerAmmoType":
+                flags.append(str(ROOT / name / "Preferences.c"))
+            if name == "GhostProgression":
+                for unit in ("Progression", "Effects", "Damage", "SkillMenu"):
+                    flags.append(str(ROOT / name / (unit + ".c")))
+            if name == "ValorSurgeSwitcher":
+                for unit in ("Shortlist", "SkillMenu", "WheelSound", "SurgeHover", "DetailsPanel", "SurgeRow", "RowInput"):
+                    flags.append(str(ROOT / name / (unit + ".c")))
             if name == "ExtendedFocus":
                 flags.append(str(ROOT / name / "PulseHighlights.c"))
                 flags.append(str(ROOT / name / "FocusDistance.c"))
+                flags.append(str(ROOT / name / "TagDistances.c"))
+                flags.append(str(ROOT / name / "ObjectTags.c"))
+                flags.append(str(ROOT / name / "PartHold.c"))
+                flags.append(str(ROOT / name / "BowPing.c"))
+                flags.append(str(ROOT / name / "CompassWaypoint.c"))
             subprocess.run(flags + [str(ROOT / name / (name + ".c")), "-lcrypt32",
                            "-lshell32", "-luser32", "-lgdi32", "-o", str(dll)], check=True)
             xsd = "http://www.w3.org/2001/XMLSchema-instance"
@@ -116,6 +161,9 @@ def main():
                        "fomod/ModuleConfig.xml": xml(config), "README.txt": (ROOT / name / "README.txt").read_bytes()}
             if dependency:
                 content["MinHook-LICENSE.txt"] = (dep / "LICENSE.txt").read_bytes()
+            if name == "CliffRoutePrototype":
+                content["Playtest map.png"] = (ROOT / name / "Playtest map.png").read_bytes()
+                content["Coastal playtest map.png"] = (ROOT / name / "Coastal playtest map.png").read_bytes()
             if settings.is_file():
                 content["plugins/" + settings.name] = settings.read_bytes()
             with tempfile.TemporaryDirectory(dir=filename.parent) as staging:

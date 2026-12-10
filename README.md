@@ -7,13 +7,16 @@ Each mod has its own installation and configuration instructions.
 | --- | --- |
 | Climbing Assist | [README](mods/ClimbingAssist/README.txt) |
 | Extended Focus | [README](mods/ExtendedFocus/README.txt) |
+| Ghost Progression (playtest) | [Skills and installation](mods/GhostProgression/README.txt) |
 | Mod Settings | [README](mods/ModSettings/README.txt) |
+| Outfit Wheel | [README](mods/OutfitWheel/README.txt) |
 | Recover Detached Machine Parts | [README](mods/RecoverDetachedMachineParts/README.txt) |
 | Shieldwing Glide | [README](mods/ShieldwingGlide/README.txt) |
 | Smart Stash Restock | [README](mods/SmartStashRestock/README.txt) |
 | Untimed Arena Medals | [Native plug-in](native/package/README.txt) and [standalone installer](native/standalone-readme.txt) |
 | Untimed Hunting Ground Stripes | [README](mods/UntimedHuntingGrounds/README.txt) |
 | Upgrade Shopping List | [README](mods/UpgradeShoppingList/README.txt) |
+| Weapon Techniques per Ammo Type | [README](mods/WeaponTechniquesPerAmmoType/README.txt) |
 | Increased Weapon Ranges | [Installation and full INI reference](mods/SharpshotRange/README.txt) |
 
 ## Build on Windows
@@ -46,6 +49,8 @@ by these mods. Each of their release archives includes `MinHook-LICENSE.txt`.
 - Climbing Assist
 - Extended Focus
 - Increased Weapon Ranges
+- Outfit Wheel
 - Recover Detached Machine Parts
 - Smart Stash Restock
 - Upgrade Shopping List
+- Weapon Techniques per Ammo Type
