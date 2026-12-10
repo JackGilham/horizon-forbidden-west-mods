@@ -27,14 +27,14 @@ MODS = {
     "PurgewaterSnapmaw": "Purgewater Snapmaw",
 }
 MINHOOK_SHA = "172708123daa0c98d20d3a980b16a50be14af243dc95dee6f79c24193ad010e4"
-PRIVATE_MODS = {"MachineLab": ("Machine Lab", "0.1.0")}
+PRIVATE_MODS = {"MachineLab": ("Machine Lab", "0.1.1")}
 RELEASES = {"UntimedHuntingGrounds": "1.0.0", "RecoverDetachedMachineParts": "1.1.0",
             "SmartStashRestock": "1.0.0", "UpgradeShoppingList": "1.5.0",
             "SharpshotRange": "2.1.1", "ShieldwingGlide": "1.1.0", "ExtendedFocus": "1.8.1",
             "ClimbingAssist": "1.0.0", "WeaponTechniquesPerAmmoType": "1.0.0", "OutfitWheel": "1.0.1"}
 PLAYTEST_VERSIONS = {"ModSettings": "0.2.2", "CliffRoutePrototype": "0.2.2",
                      "ValorSurgeSwitcher": "0.5.2", "GhostProgression": "0.1.0",
-                     "PurgewaterSnapmaw": "0.2.3"}
+                     "PurgewaterSnapmaw": "0.2.4"}
 
 
 def xml(root):
