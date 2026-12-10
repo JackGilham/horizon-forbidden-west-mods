@@ -1,0 +1,145 @@
+"""Make the Machine Lab picker from ReadMachineSetups' decoded retail or 0.2.3 graph."""
+import argparse
+from collections import defaultdict
+from pathlib import Path
+import json
+
+
+# These IDs are the private concrete loadouts from Purgewater Snapmaw 0.2.3.
+# Match by UUID, then independently verify the Notebook name before publishing.
+CUSTOM = {
+    "4d9c9fa8751f538693c9281a6cdfe9f0": "Purgewater Snapmaw",
+    "66428f93f82e534082a32bbf4af29231": "Shock Grazer",
+    "dc226691491659e987ddc62847c098e9": "Fire Lancehorn",
+    "00b50ac076c456e2b19da4293df1ca7a": "Acid Widemaw",
+    "80ff3b83fbd35fa9a169b943769b04ff": "Frost Shell-Walker",
+    "c1ebfadddfa35de7924bbd4f25e8d030": "Shock Ravager",
+}
+
+
+def address(value):
+    return tuple(map(int, value.split(":")))
+
+
+def guid(value):
+    data = bytes.fromhex(value)
+    if len(data) != 16 or not any(data):
+        raise ValueError(f"Invalid native GGUUID {value}")
+    return "{" + ", ".join(f"0x{b:02x}" for b in data) + "}"
+
+
+def menu_name(book, character):
+    # Burrowers and Leaplashers commonly use a generic field title. Their
+    # more precise Notebook label names the actual elemental loadout.
+    if character.startswith(("Rebel ", "Enraged ")) or character in ("Watcher", "Apex Watcher"):
+        return character
+    if character == "Frog" and book == "Corruptor":
+        return "Frog (Corruptor field guide)"
+    if character == "Ravager" and book == "Specter":
+        return "Specter (Ravager field title)"
+    return book
+
+
+def find_root(setup, roots, parents, selectors):
+    group, _ = address(setup)
+    level = {group}
+    seen = set(level)
+    while level:
+        candidates = []
+        for gid in level:
+            for root, uuid, kind in roots.get(gid, []):
+                rank = (root != setup, root not in selectors.get(setup, ()),
+                        kind not in ("SpawnSetup", "SpawnSetupGroup"), kind != "ObjectCollection", address(root))
+                candidates.append((rank, uuid))
+        if candidates:
+            return min(candidates)[1]
+        level = {p for gid in level for p in parents.get(gid, ()) if p not in seen}
+        seen.update(level)
+    raise ValueError(f"No streaming root reaches concrete setup {setup}")
+
+
+def generate(index, output):
+    rows, roots, parents = defaultdict(list), defaultdict(list), defaultdict(list)
+    with index.open(encoding="utf-8") as stream:
+        for line in stream:
+            kind, *values = line.rstrip("\r\n").split("\t")
+            if kind == "P":
+                child, parent = map(int, values)
+                parents[child].append(parent)
+            elif kind == "R":
+                roots[address(values[0])[0]].append(values)
+            else:
+                rows[kind].append(values)
+    labels = dict(rows["L"])
+    books = {key: labels[name] for key, name in rows["B"]}
+    descriptions = {key: labels.get(name, "") for key, name in rows["D"]}
+    components = dict(rows["C"])
+    if len(components) != len(rows["C"]):
+        raise ValueError("Expected one Notebook identity per machine component")
+    groups = {key: labels[name] for key, name in rows["G"]}
+    family_for = {book: groups[group] for group, book in rows["F"]}
+    selectors = defaultdict(list)
+    for parent, child in rows["W"]:
+        selectors[child].append(parent)
+    variants = defaultdict(list)
+    covered = set()
+    known_custom = set()
+    for setup, uuid, component, health, invulnerable, depth, scripted, desc in rows["S"]:
+        book_id = components[component]
+        covered.add(book_id)
+        book = books[book_id]
+        character = descriptions.get(desc, "")
+        name = menu_name(book, character)
+        if uuid in CUSTOM:
+            if name != CUSTOM[uuid] or book != name:
+                raise ValueError(f"Custom identity no longer matches {setup}")
+            known_custom.add(uuid)
+        family = family_for.get(book_id)
+        if family is None:
+            family = next((f for f in groups.values() if book == f or book.endswith(" " + f)), book)
+        gid, slot = address(setup)
+        # Prefer a naturally viable, ordinary field loadout and a direct
+        # stream root when several encounters use the same named variety.
+        direct = roots.get(gid, [])
+        rank = (invulnerable == "True", not direct, not selectors.get(setup) and
+                not any(row[0] == setup for row in direct), health != "-1",
+                scripted != "false", int(depth), gid, slot)
+        variants[name].append((rank, family, setup, uuid))
+
+    if not family_for.keys() <= covered:
+        raise ValueError(f"Missing field-guide entries {family_for.keys() - covered}")
+    if known_custom and known_custom != CUSTOM.keys():
+        raise ValueError("Incomplete six-variant playtest group")
+    if len(family_for) != 110 + len(known_custom) or len(groups) != 47:
+        raise ValueError("Unexpected base game or Burning Shores field guide")
+
+    header = [
+        "/* Generated by authoring/catalogue.py from concrete Steam 1.5.80.0 loadouts. */",
+        "#pragma once", "",
+        "typedef struct {", "    const char *name;", "    const char *family;",
+        "    unsigned int group_id, object_index;",
+        "    unsigned char setup_uuid[16], root_uuid[16];", "    unsigned char custom;",
+        "} MachineLabEntry;", "", "static const MachineLabEntry machine_lab_catalogue[] = {",
+    ]
+    used = set()
+    for name, options in sorted(variants.items()):
+        _, family, setup, uuid = min(options)
+        if uuid in used or not name.strip() or not family.strip():
+            raise ValueError(f"Duplicate or incomplete machine entry {name}")
+        used.add(uuid)
+        root = find_root(setup, roots, parents, selectors)
+        group, slot = address(setup)
+        header.append(f"    {{{json.dumps(name)}, {json.dumps(family)}, {group}, {slot},")
+        header.append(f"     {guid(uuid)}, {guid(root)}, {int(uuid in CUSTOM)}}},")
+    header += ["};", "#define MACHINE_LAB_COUNT (sizeof(machine_lab_catalogue) / sizeof(machine_lab_catalogue[0]))", ""]
+    output.write_bytes("\n".join(header).encode("ascii"))
+    print(f"{len(variants)} distinct loadouts, including {len(family_for)} field-guide varieties "
+          f"and {len(known_custom)} custom machines")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("index", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    generate(args.index, args.output)
