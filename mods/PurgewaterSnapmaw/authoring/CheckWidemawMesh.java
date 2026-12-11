@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Objects;
 import sh.adelessfox.odradek.game.decima.StreamingGraph;
 import wtf.reversed.toolbox.collect.Bytes;
+import wtf.reversed.toolbox.collect.Shorts;
 
 /** Compare the packaged Acid belly's resident draw data with the retail Widemaw at each distance. */
 class CheckWidemawMesh extends CheckVariant {
@@ -24,6 +25,14 @@ class CheckWidemawMesh extends CheckVariant {
         var items = list(obj, fieldName);
         require(items.size() == 1, "Expected one " + fieldName + " on " + deref(obj).getType().name());
         return items.getFirst();
+    }
+
+    private static void sameIndices(Object actual, Object stock, String name) {
+        var indices = (Shorts)field(actual, name);
+        var original = (Shorts)field(stock, name);
+        require(indices.length() == original.length(), "Changed Widemaw skin index count");
+        for (int i = 0; i < indices.length(); i++)
+            require(indices.get(i) == original.get(i), "Changed Widemaw skin joint in " + name);
     }
 
     private static Object belly(Object spawn, String expected) {
@@ -223,7 +232,14 @@ class CheckWidemawMesh extends CheckVariant {
                 for (String skin : List.of("SkinInfo", "SkinnedMeshJointBindings", "SkinnedMeshBoneBoundingBoxes"))
                     privateRef(field(mesh, skin));
                 same(field(mesh, "SkinInfo"), field(stock, "SkinInfo"), "Parts", "BlendTargetDeforms");
-                same(field(mesh, "SkinnedMeshJointBindings"), field(stock, "SkinnedMeshJointBindings"), "InverseBindMatrices");
+                var joints = field(mesh, "SkinnedMeshJointBindings");
+                var stockJoints = field(stock, "SkinnedMeshJointBindings");
+                same(joints, stockJoints, "InverseBindMatrices");
+                sameIndices(joints, stockJoints, "JointIndexList");
+                var bounds = field(mesh, "SkinnedMeshBoneBoundingBoxes");
+                var stockBounds = field(stock, "SkinnedMeshBoneBoundingBoxes");
+                same(bounds, stockBounds, "BoneBoundingBoxes", "UsesIndices", "Initialized");
+                sameIndices(bounds, stockBounds, "Indices");
             }
             verifyPrimitive(single(mesh, "Primitives"), single(stock, "Primitives"), stockBuffers(stock, graph, storage, read));
             verifyEffect(mesh, stock, i, atlas, companion);
