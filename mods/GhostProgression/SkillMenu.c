@@ -1,38 +1,43 @@
 #include "Runtime.h"
+#include "Dialog.h"
+#include <MinHook.h>
 #include <stdio.h>
 #include <string.h>
 
-/* MenuSkillGraphResource in stock group 71865. Extend only its own factory;
-   the Valor Surge Switcher's graph and equip callbacks remain independent. */
+/* Skills overview, its stock Enter Tree action, and the graph used by Reset Skills. */
+static const BYTE overview_id[16] = {0x12,0x55,0xb7,0x6d,0x0b,0xe7,0x4b,0xfa,0x9d,0xbd,0x28,0x95,0x12,0xce,0xb3,0x67};
+static const BYTE accept_id[16] = {0x15,0x87,0xa2,0xac,0x5b,0x52,0x49,0xe6,0xad,0xcd,0x44,0xae,0x86,0x79,0x00,0x25};
 static const BYTE graph_id[16] = {0x8e,0x1d,0xe1,0xda,0xb5,0xe9,0x4c,0x24,0x99,0x25,0xf6,0x8d,0x1e,0xdc,0x87,0xf3};
 static const BYTE own_id[16] = {0xa3,0x62,0x17,0x6d,0x8b,0x4f,0x45,0x8d,0xa1,0xfb,0xd3,0x34,0x71,0x0c,0x86,0};
-static SRWLOCK build_lock = SRWLOCK_INIT;
+static SRWLOCK reset_lock = SRWLOCK_INIT;
 typedef struct { int count, capacity; GhostObject *items; } RefArray;
 static GhostObject (*new_resource)(GhostObject);
 static void (*release_resource)(GhostObject);
 static void (*append_resource)(RefArray *, GhostObject);
+static void (*stock_register)(GhostObject, GhostObject *, GhostObject);
+static int (*find_registered)(GhostObject, GhostObject *);
+static bool registration_hook;
+static volatile LONG registration_status, reset_warning;
 typedef struct { uintptr_t locator, slots[7]; } Methods;
-static Methods flag_methods, text_methods, action_methods, reset_methods, reset_text_methods;
+static Methods text_methods, action_methods, reset_methods, reset_text_methods;
 static const BYTE reset_button_id[16] = {0xbe,0xbd,0xdc,0x46,0xce,0xbc,0x4f,0xf5,0xad,0xe7,0xac,0x0d,0x73,0x4d,0x89,0x98};
-static struct { GhostObject tag, actor; int stat, rank, earned, direction; unsigned generation; } hold;
-
 static bool graph_resource(GhostObject resource)
 {
     return resource && ghost_ref(resource, 0) == ghost_image + 0x19be7b8 &&
            !memcmp(resource + 8, graph_id, 16);
 }
 
-static int selection(GhostObject tag)
+static bool overview_resource(GhostObject resource)
 {
-    if (!tag || ghost_ref(tag, 0) != ghost_image + 0x19be6e8 ||
-        !graph_resource(ghost_ref(tag, 0x50))) return -1;
-    GhostObject perk = ghost_ref(tag, 0x368);
-    GhostObject name = perk ? ghost_ref(perk, 0x78) : NULL;
-    return name ? ghost_skill(name + 8) : -1;
+    return resource && ghost_ref(resource, 0) == ghost_image + 0x1837d58 &&
+           !memcmp(resource + 8, overview_id, sizeof overview_id);
 }
 
-enum Binding { SPEND_VISIBLE, SPEND_ENABLED, REFUND_VISIBLE, REFUND_ENABLED, SPEND_TEXT, REFUND_TEXT,
-               SPEND_START, SPEND_ABORT, SPEND_END, REFUND_START, REFUND_ABORT, REFUND_END };
+static bool overview_tag(GhostObject tag)
+{
+    return tag && ghost_ref(tag, 0) == ghost_image + 0x18420b8 &&
+           overview_resource(ghost_ref(tag, 0x50));
+}
 
 typedef BYTE (*Evaluate)(GhostObject, GhostObject, GhostObject, GhostObject, GhostObject);
 static Evaluate stock_reset_availability, stock_reset_text;
@@ -42,7 +47,7 @@ static int allocated_points(void)
     return ghost_preview(ghost_actor(), &earned, ranks, &available) ? earned - available : 0;
 }
 
-static void add_text(GhostObject out, const char *label)
+void ghost_append_text(GhostObject out, const char *label)
 {
     void (*make)(char **, const char *) = (void *)(ghost_image + 0x107750);
     void (*append)(GhostObject, char **) = (void *)(ghost_image + 0x37e3f0);
@@ -61,7 +66,7 @@ static BYTE reset_label(GhostObject self, GhostObject menu, GhostObject tag, Gho
         if (spent) {
             char suffix[64];
             snprintf(suffix, sizeof suffix, " (+%d ghost %s)", spent, spent == 1 ? "point" : "points");
-            add_text(out, suffix);
+            ghost_append_text(out, suffix);
         }
     }
     return result;
@@ -80,68 +85,37 @@ static BYTE reset_available(GhostObject self, GhostObject menu, GhostObject tag,
 static BYTE depends(GhostObject self, GhostObject resource)
 {
     (void)self;
-    return graph_resource(resource);
+    return overview_resource(resource);
 }
 
 static BYTE evaluate(GhostObject self, GhostObject menu, GhostObject tag, GhostObject data, GhostObject out)
 {
-    (void)menu; (void)data;
-    int kind = self[23], stat = selection(tag);
-    int earned = 0, available = 0, ranks[GHOST_STAT_COUNT] = {0};
-    bool show = stat >= 0 && ghost_preview(ghost_actor(), &earned, ranks, &available) && earned > 0;
-    int rank = show ? ranks[stat] : 0;
-    if (kind <= REFUND_ENABLED) {
-        bool enabled = show;
-        if (kind == SPEND_ENABLED) enabled = show && available > 0;
-        if (kind == REFUND_VISIBLE || kind == REFUND_ENABLED) enabled = show && rank > 0;
-        *(int *)out = 1;
-        out[4] = enabled;
-    } else {
-        char label[160] = "";
-        if (show && kind == REFUND_TEXT) {
-            snprintf(label, sizeof label, "Refund ghost rank %d", rank);
-        } else if (show) {
-            const char *unit = stat == GHOST_HEALTH ? " HP" : "%";
-            if (available) snprintf(label, sizeof label, "%s +%.0f → +%.0f%s  ·  %d ghost %s",
-                ghost_options[stat].name, ghost_bonus(stat, rank), ghost_bonus(stat, rank + 1),
-                unit, available, available == 1 ? "point" : "points");
-            else snprintf(label, sizeof label, "%s +%.0f%s  ·  0 ghost points",
-                          ghost_options[stat].name, ghost_bonus(stat, rank), unit);
-        }
-        add_text(out, label);
-    }
+    (void)self; (void)menu; (void)tag; (void)data;
+    if (!out) return 0;
+    int earned, available, ranks[GHOST_STAT_COUNT];
+    char label[80] = "Ghost Levels";
+    if (ghost_preview(ghost_actor(), &earned, ranks, &available) && available > 0)
+        snprintf(label, sizeof label, "Ghost Levels (%d %s available)", available, available == 1 ? "point" : "points");
+    ghost_append_text(out, label);
     return 1;
 }
 
 static void execute(GhostObject self, GhostObject menu, GhostObject tag, GhostObject input)
 {
-    int kind = self[23], direction = kind >= REFUND_START ? -1 : 1;
-    if (kind == SPEND_ABORT || kind == REFUND_ABORT) {
-        if (hold.tag == tag && hold.direction == direction) hold.tag = NULL;
-        return;
+    (void)self;
+    if (!ghost_active() || !menu) return;
+    /* A mouse click can originate from the focused child of the grid. */
+    for (int depth = 0; tag && depth < 32; ++depth, tag = ghost_ref(tag, 0x30)) {
+        if (overview_tag(tag)) {
+            if (ghost_open_picker(menu, tag) && input) input[0x14] = 1;
+            return;
+        }
     }
-    int stat = selection(tag), earned, ranks[GHOST_STAT_COUNT], available;
-    GhostObject actor = ghost_actor();
-    if (stat < 0 || !ghost_account(actor, &earned, ranks, &available)) { hold.tag = NULL; return; }
-    if (kind == SPEND_START || kind == REFUND_START) {
-        if (direction > 0 ? !available : !ranks[stat]) { hold.tag = NULL; return; }
-        hold.tag = tag; hold.actor = actor; hold.stat = stat; hold.rank = ranks[stat];
-        hold.earned = earned; hold.direction = direction;
-        hold.generation = ghost_generation();
-    } else {
-        bool same = hold.tag == tag && hold.actor == actor && hold.stat == stat && hold.direction == direction &&
-                    hold.generation == ghost_generation();
-        hold.tag = NULL;
-        if (!same || !ghost_change(actor, stat, direction, hold.rank, hold.earned, hold.generation)) return;
-        void (*refresh)(GhostObject, GhostObject) = (void *)(ghost_image + 0x393e30);
-        if (menu && ghost_ref(menu, 0xa0)) refresh(ghost_ref(menu, 0xa0), tag);
-    }
-    if (input) input[0x14] = 1;
 }
 
 /* The engine owns appended references. Temporary construction refs are released
    together, including when a precondition fails before publishing any event. */
-typedef struct { GhostObject owned[40]; int count; } Build;
+typedef struct { GhostObject owned[3]; int count; } Build;
 static GhostObject create(Build *b, unsigned descriptor, unsigned table, BYTE id, Methods *methods)
 {
     if (b->count >= (int)ARRAYSIZE(b->owned)) return NULL;
@@ -171,73 +145,97 @@ static void append_ref(GhostObject object, unsigned offset, GhostObject value)
     append_resource((RefArray *)(object + offset), value);
 }
 
-static bool attach(GhostObject graph)
+static bool install_reset_bindings(GhostObject graph, GhostObject button)
 {
-    RefArray *events = (RefArray *)(graph + 0x1a0);
-    if (events->count < 17 || events->count > events->capacity || !events->items) return false;
-    for (int i = 17; i < events->count; ++i)
-        if (events->items[i] && !memcmp(events->items[i] + 8, own_id, 14)) return true;
-    for (int i = 0; i < 3; ++i) {
-        GhostObject source = events->items[10 + i];
-        if (!source || ghost_ref(source, 0) != ghost_image + 0x183d4a8 ||
-            *(int *)(source + 0x60) != 21 || ghost_ref(source, 0x28) != ghost_image + 0x20073f0)
-            return false;
-    }
     /* Both of this button's stock has_skills_bought bindings are private to
        Reset Skills. Preserve their XPath evaluation and dependency tracking. */
-    GhostObject button = events->items[13];
     if (!button || memcmp(button + 8, reset_button_id, 16)) return false;
     GhostObject gates[2] = {ghost_ref(button, 0x58), ghost_ref(button, 0x78)};
     GhostObject label = ghost_ref(button, 0x70);
-    if (!label || ghost_ref(label, 0) != ghost_image + 0x183d6e8) return false;
+    if (!label || (ghost_ref(label, 0) != ghost_image + 0x183d6e8 &&
+                   ghost_ref(label, 0) != (GhostObject)reset_text_methods.slots)) return false;
     for (int i = 0; i < 2; ++i)
-        if (!gates[i] || ghost_ref(gates[i], 0) != ghost_image + 0x183c098 ||
+        if (!gates[i] || (ghost_ref(gates[i], 0) != ghost_image + 0x183c098 &&
+                          ghost_ref(gates[i], 0) != (GhostObject)reset_methods.slots) ||
             ghost_ref(gates[i], 0x30) != graph) return false;
-    Build b = {0};
-    GhostObject extra[6] = {0};
-    bool ok = true;
-    for (int i = 0; i < 6; ++i) {
-        bool refund = i >= 3;
-        GhostObject source = events->items[10 + (i % 3)];
-        GhostObject ev = create(&b, 0x2008f40, 0x183d4a8, (BYTE)(40+i), NULL);
-        GhostObject action = create(&b, 0x2003870, 0x18336e8, (BYTE)(SPEND_START+i), &action_methods);
-        GhostObject enabled = create(&b, 0x2007340, 0x1837d18, refund ? REFUND_ENABLED : SPEND_ENABLED, &flag_methods);
-        GhostObject visible = create(&b, 0x2007340, 0x1837d18, refund ? REFUND_VISIBLE : SPEND_VISIBLE, &flag_methods);
-        GhostObject text = create(&b, 0x200a3e0, 0x183e998, refund ? REFUND_TEXT : SPEND_TEXT, &text_methods);
-        if (!ev || !action || !enabled || !visible || !text) { ok = false; break; }
-        *(GhostObject *)(ev + 0x28) = ghost_image + 0x20073f0;
-        *(int *)(ev + 0x60) = refund ? 31 : 21; /* Left stick press / Menu options. Both support legend clicks. */
-        *(int *)(ev + 0x64) = *(int *)(source + 0x64);
-        set_ref(ev, 0x58, enabled);
-        set_ref(ev, 0x68, ghost_ref(source, 0x68)); /* stock hold timing */
-        set_ref(ev, 0x70, text);
-        set_ref(ev, 0x78, visible);
-        ev[0x80] = 1;
-        append_ref(ev, 0x38, action);
-        extra[i] = ev;
-    }
-    if (ok) {
-        for (int i = 0; i < 6; ++i) append_ref(graph, 0x1a0, extra[i]);
-        for (int i = 0; i < 2; ++i) *(uintptr_t **)gates[i] = reset_methods.slots;
-        *(uintptr_t **)label = reset_text_methods.slots;
-    }
-    for (int i = 0; i < b.count; ++i) release_resource(b.owned[i]);
-    return ok;
+    for (int i = 0; i < 2; ++i)
+        InterlockedExchangePointer((void *volatile *)gates[i], reset_methods.slots);
+    InterlockedExchangePointer((void *volatile *)label, reset_text_methods.slots);
+    return true;
 }
 
-static GhostObject factory(GhostObject resource, GhostObject owner)
+static bool register_opener(GhostObject map, GhostObject tag)
 {
-    if (ghost_active() && graph_resource(resource)) {
-        AcquireSRWLockExclusive(&build_lock);
-        bool ok = attach(resource);
-        ReleaseSRWLockExclusive(&build_lock);
-        if (!ok) OutputDebugStringA("Ghost Progression: Skills layout did not match.");
+    Build build = {0};
+    GhostObject event = create(&build, 0x2008f40, 0x183d4a8, 1, NULL);
+    GhostObject action = create(&build, 0x2003870, 0x18336e8, 2, &action_methods);
+    GhostObject text = create(&build, 0x200a3e0, 0x183e998, 3, &text_methods);
+    bool ready = event && action && text;
+    if (ready) {
+        *(GhostObject *)(event + 0x28) = ghost_image + 0x20073f0; /* TagEventInput */
+        *(int *)(event + 0x60) = 30; /* FUNCTION_ANALOG_RIGHT */
+        *(int *)(event + 0x64) = 0;  /* OnButtonPressed */
+        event[0x80] = 1; /* Show a clickable native legend, including with mouse and keyboard. */
+        event[0x81] = 0;
+        set_ref(event, 0x70, text);
+        append_ref(event, 0x38, action);
+        stock_register(map, &event, tag);
     }
-    return ((GhostObject (*)(GhostObject, GhostObject))(ghost_image + 0x384840))(resource, owner);
+    for (int i = 0; i < build.count; ++i) release_resource(build.owned[i]);
+    return ready;
 }
 
-bool ghost_install_menu(void)
+static void register_skill_event(GhostObject map, GhostObject *entry, GhostObject tag)
 {
+    bool add_opener = false;
+    GhostObject resource = tag ? ghost_ref(tag, 0x50) : NULL;
+    if (resource && entry && *entry) {
+        bool overview = overview_tag(tag);
+        bool graph = ghost_ref(tag, 0) == ghost_image + 0x19be6e8 && graph_resource(resource);
+        if (overview || graph) {
+            const RefArray *events = (const RefArray *)(resource + 0x1a0);
+            if (events->items && events->count <= events->capacity) {
+                if (overview && events->count >= 4 && entry == events->items + 3 &&
+                    ghost_ref(*entry, 0) == ghost_image + 0x183d4a8 &&
+                    !memcmp(*entry + 8, accept_id, sizeof accept_id) &&
+                    ghost_ref(*entry, 0x28) == ghost_image + 0x20073f0 &&
+                    *(int *)(*entry + 0x60) == 12 && *(int *)(*entry + 0x64) == 0)
+                    add_opener = find_registered(map, entry) == -1;
+                if (graph && events->count >= 17 && entry == events->items + 13) {
+                    AcquireSRWLockExclusive(&reset_lock);
+                    bool ok = install_reset_bindings(resource, *entry);
+                    ReleaseSRWLockExclusive(&reset_lock);
+                    if (!ok && !InterlockedExchange(&reset_warning, 1))
+                        ghost_menu_log("\r\nReset Skills bindings differed from the expected layout.");
+                }
+            }
+        }
+    }
+    stock_register(map, entry, tag);
+    if (add_opener) {
+        bool ok = register_opener(map, tag);
+        LONG status = ok ? 1 : 2;
+        if (InterlockedExchange(&registration_status, status) != status)
+            ghost_menu_log(ok ? "\r\nRegistered Ghost Levels on the Skills overview." :
+                                "\r\nCould not register Ghost Levels on the Skills overview.");
+    }
+}
+
+static void register_event(GhostObject map, GhostObject *entry, GhostObject tag)
+{
+    if (__builtin_return_address(0) == ghost_image + 0x3bf8ee && ghost_active() && tag &&
+        (ghost_ref(tag, 0) == ghost_image + 0x18420b8 || ghost_ref(tag, 0) == ghost_image + 0x19be6e8))
+        register_skill_event(map, entry, tag);
+    else
+        stock_register(map, entry, tag);
+}
+
+bool ghost_prepare_menu(void)
+{
+    GhostObject routine = ghost_image + 0x3be2f0;
+    if (memcmp(routine, "\x40\x53\x56\x57\x48\x83\xec\x70", 8) ||
+        memcmp(ghost_image + 0x3bf8e9, "\xe8\x02\xea\xff\xff\x48\x83\xc7\x08", 9)) return false;
+    find_registered = (void *)(ghost_image + 0x3c9c10);
     new_resource = (void *)(ghost_image + 0x2034a0);
     release_resource = (void *)(ghost_image + 0x2084c0);
     append_resource = (void *)(ghost_image + 0xfe310);
@@ -247,22 +245,17 @@ bool ghost_install_menu(void)
     memcpy(&reset_text_methods, ghost_image + 0x183d6e8 - sizeof(uintptr_t), sizeof reset_text_methods);
     stock_reset_text = (Evaluate)reset_text_methods.slots[6];
     reset_text_methods.slots[6] = (uintptr_t)reset_label;
-    memcpy(&flag_methods, ghost_image + 0x1837d18 - sizeof(uintptr_t), sizeof flag_methods);
     memcpy(&text_methods, ghost_image + 0x183e998 - sizeof(uintptr_t), sizeof text_methods);
     memcpy(&action_methods, ghost_image + 0x18336e8 - sizeof(uintptr_t), 6 * sizeof(uintptr_t));
-    flag_methods.slots[4] = text_methods.slots[4] = (uintptr_t)(ghost_image + 0x503c0);
-    flag_methods.slots[5] = text_methods.slots[5] = (uintptr_t)depends;
-    flag_methods.slots[6] = text_methods.slots[6] = (uintptr_t)evaluate;
+    text_methods.slots[4] = (uintptr_t)(ghost_image + 0x503c0);
+    text_methods.slots[5] = (uintptr_t)depends;
+    text_methods.slots[6] = (uintptr_t)evaluate;
     action_methods.slots[4] = (uintptr_t)execute;
-    void **slot = (void **)(ghost_image + 0x19be7b8 + 0x30);
-    void *stock = ghost_image + 0x384840;
-    DWORD old, ignored;
-    if (*slot != stock || !VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old)) return false;
-    bool installed = InterlockedCompareExchangePointer(slot, (void *)factory, stock) == stock;
-    if (!VirtualProtect(slot, sizeof *slot, old, &ignored)) {
-        if (installed) InterlockedCompareExchangePointer(slot, stock, (void *)factory);
-        VirtualProtect(slot, sizeof *slot, old, &ignored);
-        return false;
-    }
-    return installed;
+    registration_hook = MH_CreateHook(routine, (void *)register_event, (void **)&stock_register) == MH_OK;
+    return registration_hook && MH_QueueEnableHook(routine) == MH_OK;
+}
+
+void ghost_remove_menu(void)
+{
+    if (registration_hook) MH_RemoveHook(ghost_image + 0x3be2f0);
 }

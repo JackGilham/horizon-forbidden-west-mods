@@ -33,7 +33,7 @@ RELEASES = {"UntimedHuntingGrounds": "1.0.0", "RecoverDetachedMachineParts": "1.
             "SharpshotRange": "2.1.1", "ShieldwingGlide": "1.1.0", "ExtendedFocus": "1.8.1",
             "ClimbingAssist": "1.0.0", "WeaponTechniquesPerAmmoType": "1.0.0", "OutfitWheel": "1.0.1"}
 PLAYTEST_VERSIONS = {"ModSettings": "0.2.2", "CliffRoutePrototype": "0.2.2",
-                     "ValorSurgeSwitcher": "0.5.2", "GhostProgression": "0.1.0",
+                     "ValorSurgeSwitcher": "0.5.2", "GhostProgression": "0.2.1",
                      "PurgewaterSnapmaw": "0.2.7"}
 
 
@@ -127,7 +127,7 @@ def main():
             if name == "WeaponTechniquesPerAmmoType":
                 flags.append(str(ROOT / name / "Preferences.c"))
             if name == "GhostProgression":
-                for unit in ("Progression", "Effects", "Damage", "SkillMenu"):
+                for unit in ("Progression", "Effects", "Damage", "SkillMenu", "Picker", "Dialog"):
                     flags.append(str(ROOT / name / (unit + ".c")))
             if name == "ValorSurgeSwitcher":
                 for unit in ("Shortlist", "SkillMenu", "WheelSound", "SurgeHover", "DetailsPanel", "SurgeRow", "RowInput"):

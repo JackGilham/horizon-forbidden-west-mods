@@ -1,6 +1,7 @@
 #define MOD_LOG_NAME L"GhostProgression.log"
 #include "../GameBuild.h"
 #include "Runtime.h"
+#include "Dialog.h"
 #include <MinHook.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -37,6 +38,7 @@ typedef struct { int count, capacity; GhostObject *items; } RefArray;
 static uintptr_t (*stock_transfer)(GhostObject, GhostObject, const RefArray *);
 
 bool ghost_active(void) { return atomic_load_explicit(&armed, memory_order_acquire); }
+void ghost_menu_log(const char *line) { write_mod_status(line, TRUE); }
 unsigned ghost_generation(void) { return atomic_load(&generation); }
 
 GhostObject ghost_actor(void)
@@ -292,13 +294,16 @@ static void start(void)
         struct Hook h = hooks[created];
         if (MH_CreateHook(ghost_image + h.site, h.hook, h.stock) != MH_OK) break;
     }
-    bool ok = created == ARRAYSIZE(hooks) && ghost_prepare_effects() && ghost_prepare_damage();
+    bool ok = created == ARRAYSIZE(hooks) && ghost_prepare_effects() && ghost_prepare_damage() &&
+              ghost_prepare_dialog() && ghost_prepare_menu();
     for (size_t i = 0; ok && i < created; ++i) ok = MH_QueueEnableHook(ghost_image + hooks[i].site) == MH_OK;
-    if (ok && MH_ApplyQueued() == MH_OK && ghost_install_menu()) {
+    if (ok && MH_ApplyQueued() == MH_OK) {
         atomic_store_explicit(&armed, true, memory_order_release);
-        report("Ghost Progression 0.1.0 ready. Open Skills on a post-60 save.");
+        report("Ghost Progression 0.2.1 ready. Choose Ghost Levels on the Skills overview.");
         return;
     }
+    ghost_remove_menu();
+    ghost_remove_dialog();
     ghost_remove_damage();
     ghost_remove_effects();
     while (created) MH_RemoveHook(ghost_image + hooks[--created].site);

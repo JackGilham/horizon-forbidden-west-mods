@@ -21,4 +21,7 @@ bool ghost_prepare_damage(void);
 void ghost_remove_damage(void);
 bool ghost_prepare_effects(void);
 void ghost_remove_effects(void);
-bool ghost_install_menu(void);
+bool ghost_prepare_menu(void);
+void ghost_menu_log(const char *line);
+void ghost_append_text(GhostObject value, const char *label);
+void ghost_remove_menu(void);

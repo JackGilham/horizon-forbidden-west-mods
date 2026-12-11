@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* Indices are stable save identifiers. Append new stats at the end. */
@@ -13,12 +14,13 @@ enum GhostStat {
 };
 typedef struct {
     const char *name;
-    const unsigned char *skill_name_id;
+    const char *description;
     int step;
     unsigned settings_offset;
 } GhostOption;
 extern const GhostOption ghost_options[GHOST_STAT_COUNT];
 
-int ghost_skill(const unsigned char *name_id);
+const char *ghost_description(int stat);
+void ghost_format_bonus(int stat, int rank, char *out, size_t size);
 double ghost_bonus(int stat, int rank);
 bool ghost_balance(int earned, const int ranks[GHOST_STAT_COUNT], int *available);

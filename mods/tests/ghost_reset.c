@@ -44,7 +44,10 @@ bool ghost_refresh_stat(GhostObject actor, int stat)
 }
 bool ghost_prepare_effects(void) { return false; }
 bool ghost_prepare_damage(void) { return false; }
-bool ghost_install_menu(void) { return false; }
+bool ghost_prepare_menu(void) { return false; }
+bool ghost_prepare_dialog(void) { return false; }
+void ghost_remove_dialog(void) {}
+void ghost_remove_menu(void) {}
 void ghost_remove_effects(void) {}
 void ghost_remove_damage(void) {}
 static bool stock_restore(GhostObject state, GhostObject reader)
@@ -127,6 +130,6 @@ int main(void)
     level = 60;
     assert(balance() == 0 && !ghost_change(local_actor, GHOST_HEALTH, 1, 0, 0, ghost_generation()));
     assert(VirtualFree(ghost_image, 0, MEM_RELEASE));
-    puts("Confirmed native respec, ghost-only refund, duplicate reset, held input and save-isolation fixtures passed.");
+    puts("Confirmed native respec, ghost-only refund, duplicate reset, stale input and save-isolation fixtures passed.");
     return 0;
 }

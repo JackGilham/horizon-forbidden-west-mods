@@ -1,71 +1,81 @@
-Ghost Progression 0.1.0 | Playtest
+Ghost Progression 0.2.1 | Playtest
 Horizon Forbidden West Complete Edition for Windows | Steam 1.5.80.0
 
-Each level above 60 earns one ghost point. An existing level 70 save starts
-with ten points to allocate. Earned levels come from the loaded character.
-Ranks travel with the game's saves. The native New Game+ transfer includes
-the ghost ranks. Use a separate manual save for your first playtest.
+Open the Notebook and choose Skills. On the screen with the six skill trees,
+choose Ghost Levels in the button legend. Click the prompt with the mouse
+or press the right stick on a controller.
 
-Open Skills and enter a tree. Highlight a node listed below. The additional
-prompt shows your ghost bonus and remaining points. Hold the displayed action
-to buy one rank. A purchased rank also offers Refund ghost rank. A refund
-returns one point. The native legend supplies the input glyph and supports
-pointer interaction. Both copies of a named skill share the same ghost rank.
-For a full respec, choose Reset Skills in any tree. The button shows how many
-ghost points it will return. Confirming resets ordinary skills and all ghost
-ranks, removes their bonuses, and returns the ghost points for a new build.
-Cancelling keeps both allocations. Reset Skills also works with only ghost
-points spent. Ghost points and ordinary skill points have separate balances.
-The ordinary Learn, Upgrade and Equip controls keep their usual purpose.
-The new prompts use English text.
+After level 60, every 100,000 XP earns a Ghost Level and one Ghost Point.
+Spend Ghost Points on permanent stat upgrades.
+You can browse the upgrades before level 61. An existing level 70 character
+has earned ten points, including any already spent. Existing saves keep
+their allocated ranks when you update.
 
-Skill to highlight             Ghost growth per point for the first five ranks
-----------------------------   ----------------------------------------------
-Low Health Regen               +30 maximum HP
-Concentration+                 +8% Concentration capacity and full-meter time
-Stamina Regen                  +6% weapon stamina recovery rate
-Valor Surge Master             +6% Valor earned
-Concentration Regen            +8% Concentration recovery rate
-Potent Medicine                +10% berry healing amount
-Stealth Ranged+                +4% bow impact damage
-Melee Damage                   +8% spear melee damage
-Stealth Tear+                   +8% weapon component tear
-Elemental Spear                +6% elemental weapon buildup
-Silent Strike+                 +10% Silent Strike damage
-Machine Damage                 +12% damage by a machine overridden by Aloy
-Knockdown Shot                 +8% knockdown buildup on weapon impact hits
-Quick Trapper                  +10% damage from hits attributed to a Tripcaster
+Choose a stat to see what it does, its current bonus and what the next rank
+adds. Click Spend 1 point to buy a rank or Refund 1 rank to return its point.
+On a controller or keyboard, follow the Accept and Menu Options prompts.
+Back returns to Skills. Ghost Points have their own balance. You can use
+ordinary skill points and equip Valor Surges in their usual trees.
 
-From rank six onward, each point grants half the listed amount. Five points
-in bow impact give +20%, ten give +30%. The skill node is the place to spend
-the point. Bow impact and component tear also work when enemies can see Aloy.
-Elemental buildup covers fire, frost, shock, acid, plasma, purgewater,
-adhesive and berserk ammunition.
-Each direct damage bonus applies to its matching damage channel. Extra
-Concentration time depends on the game's drain rate. Health and Concentration
-rank changes preserve the fraction of the meter you currently have.
+For a full respec, enter any ordinary tree and choose Reset Skills. The
+prompt includes the number of Ghost Points that will be returned. Confirm
+to reset both ordinary skills and all Ghost ranks. Cancel to keep both.
+Reset Skills is also available when you have spent only Ghost Points.
+
+Upgrade                         Each of the first five ranks adds
+------------------------------  --------------------------------------------
+Maximum health                  30 HP
+Concentration duration          8% Concentration capacity
+Weapon stamina recovery         6% faster weapon stamina recovery
+Valor gain                      6% more Valor earned
+Concentration recovery          8% faster Concentration recovery
+Medicinal berry healing         10% more healing per berry
+Bow impact damage               4% more Hunter, Warrior and Sharpshot Bow impact
+Spear melee damage              8% more spear melee damage
+Component tear                  8% more weapon component tear
+Elemental buildup               6% more elemental weapon buildup
+Silent Strike damage            10% more Silent Strike damage
+Overridden machine damage       12% more damage by a machine overridden by Aloy
+Knockdown buildup               8% more knockdown buildup on weapon impact
+Tripcaster damage               10% more damage from Tripcaster hits
+
+From rank six onward, a point adds half the amount shown. Five ranks in
+bow impact give +20% and ten give +30%. Additional Concentration time
+depends on the game's drain rate. Changing maximum health or Concentration
+capacity preserves the fraction of the meter you currently have.
+
+Ranks are stored in the character's save and included in New Game+ transfer.
+The new menu text is in English.
 
 Installation
 1. Close Horizon. Install Native Loader with winmm.dll beside the game EXE.
    https://www.nexusmods.com/horizonforbiddenwest/mods/223
-2. Import Ghost Progression-0.1.0.zip in Vortex, enable it and deploy.
-   For manual installation, copy the plugins folder into the game directory.
-3. Load a character above level 60. Open Skills and highlight Concentration+
-   in Hunter to find the new prompt.
+2. In Vortex, install Ghost Progression-0.2.1.zip in place of the earlier
+   version, enable it and deploy. For a manual installation, copy the
+   plugins folder into the game directory.
+3. Load a character and open Skills. Look for Ghost Levels while all six
+   skill trees are visible.
 
 First playtest
-1. Note the points listed. Hold to buy a rank, move to the other copy of the
-   skill, and check the total. Cancel a hold early and check the point count.
-2. For a visible effect, try Low Health Regen in Survivor. Check the maximum
-   HP before buying, after buying (+30), and after refunding.
-3. Spend one point, save in a new slot, then load it. Load the earlier slot
-   to check that each save retains its own allocation. Try the ordinary
-   Learn action and equipping a Valor Surge as well.
-4. Spend in two trees and note the point balance. Choose Reset Skills and
-   cancel, then reopen and confirm. Check both bonuses, the returned points,
-   and the next save/reload. Repeat after spending only ghost points.
+If you saw the 0.2.0 Inventory crash, load your latest save and check the
+Ghost Levels balance. Close the Notebook, play through a cutscene or fast
+travel, then reopen Inventory with its hotkey. Return to Ghost Levels to
+check the title, upgrade list and balance.
+
+1. Open Inventory with its hotkey. Switch to Skills and choose Ghost Levels.
+   On a post-60 character, note the balance. Browse several rows with a
+   mouse or controller and check that the points total stays the same.
+2. Spend one point in Maximum health. Check that the new rank shows +30 HP
+   and the balance drops by one. Use Back, reopen the submenu and refund
+   the point. Check the displayed maximum health and balance both times.
+3. Spend a point and save in a separate slot. Load it, then load the earlier
+   slot. Check each character's allocation. Return to the normal skill
+   trees and try learning a skill or equipping a Valor Surge.
+4. With points spent across two Ghost upgrades, choose Reset Skills in a
+   skill tree and cancel. Reopen and confirm. Check the returned points,
+   removed bonuses and the next save/reload.
 
 Removal
-Refund the ranks in Skills and make a manual save before disabling/purging
-the mod in Vortex. For a manual install remove plugins\GhostProgression.dll.
-If the prompts are missing, %TEMP%\GhostProgression.log reports startup.
+Refund the Ghost ranks and make a manual save before disabling the mod in
+Vortex. For a manual install, remove plugins/GhostProgression.dll.
+If Ghost Levels is missing, %TEMP%/GhostProgression.log reports startup.
