@@ -1,5 +1,6 @@
 #include "../GameBuild.h"
 #include "../FloatSetting.h"
+#include "FlyingMounts.h"
 
 /* The factory receives a deserialized HumanoidFastDescendStateResource. The
    stock caller retains it and assigns it to the new state's resource field. */
@@ -78,8 +79,10 @@ static void install_glide(BYTE *image)
 static void start(void)
 {
     BYTE *image = supported_image();
-    if (image)
+    if (image) {
         install_glide(image);
+        install_flight(image);
+    }
 }
 
 __declspec(dllexport) void plugin_initialize(struct LoaderCallbacks *callbacks)

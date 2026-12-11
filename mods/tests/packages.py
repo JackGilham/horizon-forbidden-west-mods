@@ -60,6 +60,11 @@ def verify(archive_path):
                         "Extended Focus": [b"HighlightSeconds=5"], "Shieldwing Glide": [b"[Shieldwing]", b"Gravity=-1"],
                         "Climbing Assist": [b"[Climbing]", b"UpwardSidewaysMetres=0.40", b"CameraScoreMultiplier=0.75",
                                             b"TargetHoldSeconds=0.15"]}
+            if title == "Shieldwing Glide" and version_tuple >= (1, 2, 0):
+                ini = ConfigParser(interpolation=None)
+                ini.read_string(archive.read(settings).decode("ascii"))
+                assert dict(ini["FlyingMounts"]) == {
+                    "forwardspeedpercent": "25", "divespeedpercent": "25", "hoverspeedpercent": "25"}
             if title == "Valor Surge Switcher":
                 ini = ConfigParser(interpolation=None)
                 ini.read_string(archive.read(settings).decode("ascii"))

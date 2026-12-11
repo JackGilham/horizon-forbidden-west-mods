@@ -11,7 +11,7 @@ Each mod has its own installation and configuration instructions.
 | Mod Settings | [README](mods/ModSettings/README.txt) |
 | Outfit Wheel | [README](mods/OutfitWheel/README.txt) |
 | Recover Detached Machine Parts | [README](mods/RecoverDetachedMachineParts/README.txt) |
-| Shieldwing Glide | [README](mods/ShieldwingGlide/README.txt) |
+| Shieldwing Glide (playtest) | [Glider and flying-mount settings](mods/ShieldwingGlide/README.txt) |
 | Smart Stash Restock | [README](mods/SmartStashRestock/README.txt) |
 | Untimed Arena Medals | [Native plug-in](native/package/README.txt) and [standalone installer](native/standalone-readme.txt) |
 | Untimed Hunting Ground Stripes | [README](mods/UntimedHuntingGrounds/README.txt) |
