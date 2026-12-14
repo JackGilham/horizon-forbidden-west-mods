@@ -1,0 +1,86 @@
+Nexus upload fields
+
+Game: Horizon Forbidden West
+Mod name: Outfit Wheel
+Category: Miscellaneous
+Tags: Gameplay, Quality of Life
+Author: TwistedAnimator
+Version: 1.1.0
+Main file: Outfit Wheel 1.1.0
+Upload archive: Outfit Wheel-1.1.0.zip
+Nexus requirement: Native Loader by ewanhowell5195 (mod 223)
+File credits: MinHook by Tsuda Kageyu (https://github.com/TsudaKageyu/minhook/tree/v1.3.4)
+
+Short description
+
+Adds an outfit wheel beside the weapon wheel. Switch between outfits you own and preview their upgrades, skills and active weaves. Works with keyboard and mouse or controller. Wheel size and bindings are configurable via ini.
+
+Main file description
+
+For Steam 1.5.80.0 with Native Loader 1.1. Install with Vortex or copy the plugins folder into the game folder.
+
+Main description (BBCode)
+
+[b]Outfit Wheel[/b]
+
+Outfit Wheel adds a second ring beside the weapon wheel so you can change Aloy's outfit without opening Inventory.
+
+Shows outfits you own, six per page. Highlight an outfit to see its class, upgrade level, built-in skills and the weaves fitted in unlocked sockets.
+
+Works with keyboard and mouse or controller. The wheel size and bindings are configurable using the included ini file.
+
+[b]Changelog[/b]
+
+[u]1.1.0[/u]
+Adds a scale setting for the outfit wheel. Choose 50% to 150% of the original size. The gap between the two wheels stays the same.
+
+[u]1.0.1[/u]
+First public release. Adds the outfit wheel, outfit skill and active weave previews, and support for keyboard, mouse and controller.
+
+[b]Using the outfit wheel[/b]
+
+[b]Keyboard and mouse[/b] - Hold your weapon-wheel key ([b]F[/b] by default). Point at an outfit and release the wheel key to equip it. You can also hold [b]Shift[/b] and press a weapon-slot key ([b]1–6[/b] by default) while the wheel is open, then release the wheel key to equip. Slot 1 is at the top, with slots 2–6 clockwise. Press [b]B[/b] while the wheel is open to turn the outfit page when you have more than six outfits.
+
+[b]Controller[/b] - Open the weapon wheel as usual and click the [b]left stick[/b] to switch rings. Centre the wheel-selection stick, then aim at an outfit with it (the [b]right stick[/b] by default). Release the wheel button to equip. Click the [b]right stick[/b] while the outfit ring is active to turn the page when you have more than six outfits.
+
+Release over an empty slot to keep your current outfit. The game's restrictions on changing outfits still apply. If you use Apply Look, check Inventory to see which outfit is equipped.
+
+[b]Configuration[/b]
+
+With the game closed, open plugins\OutfitWheel.ini. Under Display, set [b]ScalePercent[/b] to a value from 50 to 150. The default of 100 keeps the original size. For example, use ScalePercent=125 for a 25% larger outfit wheel.
+
+[b]OutfitModifier[/b] sets the keyboard shortcut modifier (Shift by default). [b]SwitchWheel[/b] sets the controller button for switching rings (LeftStick). Each device has its own [b]NextPage[/b] binding (B on keyboard and RightStick on controller). The outfit shortcuts follow the game's weapon-slot bindings.
+
+If you have Mod Settings, you can also edit these in Settings > Mods > Outfit Wheel. Restart the game after changing the settings.
+
+[b]Requirements and installation[/b]
+
+For Horizon Forbidden West Complete Edition on Windows, Steam build 1.5.80.0. Install [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] with winmm.dll next to HorizonForbiddenWest.exe.
+
+[b]Vortex[/b] - With the game closed, install the main file, enable Outfit Wheel and choose Deploy Mods. Replace the older version if you're upgrading.
+
+[b]Manual[/b] - Extract the ZIP and copy the plugins folder next to HorizonForbiddenWest.exe. Keep OutfitWheel.dll and OutfitWheel.ini in plugins.
+
+[b]Uninstall[/b]
+
+Close the game. Disable or remove Outfit Wheel in Vortex and deploy again. For manual installs, delete OutfitWheel.dll and OutfitWheel.ini from plugins.
+
+[b]Credits[/b]
+
+Me and Codex
+[url=https://www.nexusmods.com/horizonforbiddenwest/mods/223?tab=files]Native Loader 1.1[/url] by ewanhowell5195
+[url=https://github.com/TsudaKageyu/minhook/tree/v1.3.4]MinHook[/url] by Tsuda Kageyu
+
+Nexus changelog entry for 1.1.0
+
+Adds a scale setting for the outfit wheel. Choose 50% to 150% of the original size. The gap between the two wheels stays the same.
+
+Nexus AI disclosure
+
+Mod content: Codex wrote the plug-in code and assisted with game research and fixes. Nexus category: AI-Generated Content.
+Mod page: Codex drafted the listing copy. Nexus category: AI Media.
+
+Image
+
+Outfit-Wheel.png
+Caption: Outfit Wheel beside the weapon wheel, with the Oseram Artificer selected and its built-in skills shown below.

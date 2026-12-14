@@ -60,6 +60,10 @@ def verify(archive_path):
                         "Extended Focus": [b"HighlightSeconds=5"], "Shieldwing Glide": [b"[Shieldwing]", b"Gravity=-1"],
                         "Climbing Assist": [b"[Climbing]", b"UpwardSidewaysMetres=0.40", b"CameraScoreMultiplier=0.75",
                                             b"TargetHoldSeconds=0.15"]}
+            if title == "Outfit Wheel" and version_tuple >= (1, 1, 0):
+                ini = ConfigParser(interpolation=None)
+                ini.read_string(archive.read(settings).decode("ascii"))
+                assert ini["Display"].getfloat("ScalePercent") == 100
             if title == "Shieldwing Glide" and version_tuple >= (1, 2, 0):
                 ini = ConfigParser(interpolation=None)
                 ini.read_string(archive.read(settings).decode("ascii"))

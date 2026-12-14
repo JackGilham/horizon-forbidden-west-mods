@@ -67,9 +67,16 @@ static const char *prompt_for(const Binding *b, int family, char out[64])
     };
     if (b->code[0] >= 0 && b->code[0] < (int)ARRAYSIZE(glyphs)) {
         snprintf(out,64,"<icon name=%s>",glyphs[b->code[0]][family >= 0 && family <= 2 ? family : 0]);
-        return out;
+    } else {
+        if (wheel_size == 1.0f || b->code[0] < 0) return b->label;
+        snprintf(out,64,"%s",b->label);
     }
-    return b->label;
+    if (wheel_size != 1.0f) {
+        /* Native inline icons have their own integer percentage, independent of the font. */
+        size_t end = strlen(out) - 1;
+        snprintf(out+end,64-end," scale=%d>",scaled_pixels(100));
+    }
+    return out;
 }
 
 static int pad_family(const BYTE *sample, int previous)
@@ -372,7 +379,8 @@ __attribute__((naked)) static void dispatch_action(Object controller __attribute
 
 static bool matching_sites(Object image)
 {
-    return !memcmp(image+0x122bd30,"\x48\x8b\xc4\x55\x57\x41\x55\x41\x56",9) &&
+    return !memcmp(image+0x143d280,"\x40\x53\x48\x83\xec\x20\x48\x8b\x05\x93\xe6\xba\x00",13) &&
+           !memcmp(image+0x122bd30,"\x48\x8b\xc4\x55\x57\x41\x55\x41\x56",9) &&
            !memcmp(image+0x122be07,"\xe8\x74\x86\x13\x00",5) &&
            !memcmp(image+0x122c0c3,"\x48\x8b\x92\xb8\x00\x00\x00",7) &&
            !memcmp(image+0x1363c80,"\x40\x53\x48\x83\xec\x20\x4c\x8d\x44\x24\x40",11) &&
@@ -395,6 +403,7 @@ static void start(void)
     if (game || !(game = supported_image())) return;
     if (!matching_sites(game)) { report("Outfit Wheel: executable sites differ."); return; }
     load_controls();
+    load_wheel_size();
     local_player = (void *)(game+0x9164b0);
     component = (void *)(game+0x8fa230);
     outfit_settings = (void *)(game+0x10f6180);
@@ -420,6 +429,7 @@ static void start(void)
     set_texture = (void *)(game+0x143e940);
     layout_text = (void *)(game+0x1441810);
     resize_text = (void *)(game+0x14416c0);
+    style_font_size = (void *)(game+0x143d280);
     hud_position = (void *)(game+0x143b370);
     find_child = (void *)(game+0x143b2e0);
     input_slot = (void *)(game+0xd36450);
@@ -433,7 +443,7 @@ static void start(void)
     if (MH_CreateHook(hover,(void *)update_hover,(void **)&stock_hover) == MH_OK) {
         if (MH_CreateHook(action,(void *)dispatch_action,(void **)&stock_action) == MH_OK) {
             if (MH_QueueEnableHook(hover) == MH_OK && MH_QueueEnableHook(action) == MH_OK && MH_ApplyQueued() == MH_OK) {
-                report("Outfit Wheel 1.0.1 ready.");
+                report("Outfit Wheel 1.1.0 ready.");
                 return;
             }
             MH_RemoveHook(action);

@@ -1,10 +1,12 @@
-Outfit Wheel 1.0.1
+Outfit Wheel 1.1.0
 Horizon Forbidden West Complete Edition for Windows | Steam 1.5.80.0
 
 Install
-Close Horizon. With Native Loader installed, import the ZIP into Vortex,
-enable Outfit Wheel and deploy. Manual installs can copy the plugins folder
-beside HorizonForbiddenWest.exe.
+Close Horizon. Install Native Loader 1.1 with winmm.dll beside
+HorizonForbiddenWest.exe. Import the ZIP into Vortex, enable Outfit Wheel and
+choose Deploy Mods. For a manual install, copy the plugins folder from the ZIP
+beside HorizonForbiddenWest.exe. Keep OutfitWheel.dll and OutfitWheel.ini in
+plugins.
 
 Play
 Hold your weapon-wheel binding (F by default). Point at either ring. Release
@@ -23,17 +25,26 @@ visible page. You can let go of Shift and the number, then release the wheel
 to equip. Slot 1 is at the top, with slots 2–6 clockwise. The shortcuts
 follow your weapon-slot bindings. Plain 1–6 select weapons by default.
 
-On controller, click the left stick to switch rings, then aim with the
-right stick. Centre the stick before making a new selection. With more
-than six outfits, B advances the outfit page, or click the right stick
-while aiming at outfits. The last page wraps to the first. An empty slot
-or the gap between the rings leaves your equipment as it was.
+On controller, click the left stick to switch rings, then aim with the game's
+wheel-selection stick (the right stick by default). Centre the stick before
+making a new selection.
+
+With more than six outfits, press B on the keyboard while holding the wheel
+open to turn the outfit page. On controller, click the right stick while the
+outfit ring is active. The last page wraps to the first. An empty slot or
+the gap between the rings leaves your equipment as it was.
 Story restrictions on changing outfits still apply.
 
-Bindings
+Wheel size and bindings
 Edit plugins\OutfitWheel.ini beside the DLL or open Settings > Mods > Outfit
-Wheel if you have Mod Settings. Restart Horizon after editing. Each input
-device has a NextPage setting. OutfitModifier controls the keyboard shortcut.
+Wheel if you have Mod Settings. Restart Horizon after editing.
+
+Under [Display], set ScalePercent to a value from 50 to 150. The default
+of 100 matches the original size. For example, 125 makes the outfit wheel
+25% larger. The ring grows to the left or shrinks toward the weapon wheel
+to keep the gap between them. Missing or invalid values use 100.
+
+Each input device has a NextPage setting. OutfitModifier controls the keyboard shortcut.
 Set it to Shift for either side, LShift or RShift for a single side, or a
 different key below. SwitchWheel controls the stick click on controller.
 To remap a slot, change its weapon-slot binding in the game's controls menu.

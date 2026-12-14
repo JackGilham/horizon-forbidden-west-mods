@@ -1,8 +1,9 @@
 #pragma once
 #include <math.h>
 
-enum { SECTORS = 6 };
+enum { SECTORS = 6, SECTOR_HEIGHT = 102 };
 static const float outfit_scale = 0.78125f;
+static float wheel_size = 1.0f; /* Relative to the original outfit wheel. */
 /* HUD group 4254 uses these six centres and rotations for the single-ammo
    sectors. All positions are relative to the open weapon wheel's own anchor. */
 static const float sector_x[SECTORS] = {0, 204.4f, 204.4f, 0, -204.4f, -204.4f};
@@ -19,6 +20,7 @@ static bool (*set_text)(Object, char **);
 static void (*make_string)(char **, const char *);
 static void (*set_texture)(Object, Object);
 static void (*layout_text)(Object), (*resize_text)(Object);
+static int (*style_font_size)(Object);
 static float *(*hud_position)(Object, float *, bool);
 static Object (*find_child)(Object, Object);
 
@@ -55,63 +57,26 @@ static void label(Object element, const char *text)
     if (s) { set_text(element, &s); release_string(&s); }
 }
 
-static void retain_in(Object dest, size_t offset, Object src)
-{
-    Object prior = ref_at(dest, offset);
-    if (src) InterlockedIncrement((volatile LONG *)(src + 0x18));
-    *(Object *)(dest + offset) = src;
-    if (prior) release(prior);
-}
+#include "../WheelWidget.h"
 
-enum { GROUP_TYPE = 0x22194f0, IMAGE_TYPE = 0x2217080, TEXT_TYPE = 0x22167d0 };
-enum WidgetLayout { FIXED_BOX, COPY_IMAGE_FLIPS, TRUNCATE_TEXT, MEASURE_TEXT };
-enum { HUD_TEXT_UNCLIPPED = 0, HUD_TEXT_AUTO_SIZE = 1, HUD_TEXT_AUTO_SIZE_TRUNCATE = 6 };
 static const BYTE widget_prefix[15] = {0xb4,0x17,0xf9,0x62,0x61,0xc5,0x4b,0x41,0x90,0xc3,0x83,0xa1,0x5b,0xbd,0x6b};
 
-static Object widget(Object parent, BYTE id, int type, Object donor, float x, float y,
+static void load_wheel_size(void)
+{
+    float percent = read_finite_setting(L"OutfitWheel.ini", L"Display", L"ScalePercent", 100);
+    wheel_size = percent >= 50 && percent <= 150 ? percent / 100.0f : 1.0f;
+}
+
+static int scaled_pixels(int size)
+{
+    return (int)lroundf(size * wheel_size);
+}
+
+static Object widget(Object group, BYTE id, int type, Object donor, float x, float y,
                      int width, int height, float rotation, enum WidgetLayout layout)
 {
-    int count = *(int *)(parent + 0x48);
-    Object *children = *(Object **)(parent + 0x50);
-    if (count < 0 || count > 1024 || (count && !children)) return NULL;
-    for (int i = 0; i < count; ++i) {
-        Object cfg = children[i] ? ref_at(children[i], 0x28) : NULL;
-        if (cfg && cfg[23] == id && !memcmp(cfg+8, widget_prefix, sizeof widget_prefix))
-            return children[i];
-    }
-    if (type != GROUP_TYPE && (!donor || !ref_at(donor, 0xb8))) return NULL;
-    Object cfg = construct(game + type);
-    if (!cfg) return NULL;
-    InterlockedIncrement((volatile LONG *)(cfg + 0x18));
-    memcpy(cfg+8, widget_prefix, sizeof widget_prefix);
-    cfg[23] = id;
-    cfg[0x20] = 4; /* Center Screen relative to the parent. */
-    *(float *)(cfg+0x40) = x;
-    *(float *)(cfg+0x44) = y;
-    *(int *)(cfg+0x50) = width;
-    *(int *)(cfg+0x54) = height;
-    *(float *)(cfg+0x58) = *(float *)(cfg+0x5c) = 0;
-    cfg[0x60] = false;
-    cfg[0xa8] = true;
-    if (donor) {
-        memcpy(cfg+0x80, donor+0x80, 16);
-        retain_in(cfg, 0xb8, ref_at(donor, 0xb8));
-    }
-    if (type == IMAGE_TYPE) {
-        cfg[0xa1] = 4;
-        *(float *)(cfg+0x98) = rotation;
-        *(float *)(cfg+0x9c) = rotation;
-        *(int *)(cfg+0xb0) = width ? 3 : *(int *)(donor+0xb0);
-        if (layout == COPY_IMAGE_FLIPS) memcpy(cfg+0xc8,donor+0xc8,2);
-    }
-    /* Inline images keep their pixel width as the font shrinks. The engine's
-       AutoFitTextSize loop has no lower bound when a glyph exceeds its box. */
-    if (type == TEXT_TYPE)
-        *(int *)(cfg+0xc8) = layout == MEASURE_TEXT ? HUD_TEXT_AUTO_SIZE :
-                             layout == TRUNCATE_TEXT ? HUD_TEXT_AUTO_SIZE_TRUNCATE : HUD_TEXT_UNCLIPPED;
-    Object child = add_child(parent, cfg);
-    release(cfg);
-    return child;
+    return wheel_widget(widget_prefix, group, id, type, donor, x*wheel_size, y*wheel_size,
+                        scaled_pixels(width), scaled_pixels(height), rotation, layout);
 }
 
 static bool attach_hud(Object controller, bool *rebuilt)
@@ -131,7 +96,11 @@ static bool attach_hud(Object controller, bool *rebuilt)
     *rebuilt = true;
     release_page_icons();
     hud = (WheelHud){0};
-    Object group = widget(stock, 0, GROUP_TYPE, NULL, -632, 0, 0, 0, 0, FIXED_BOX);
+    /* The top sector reaches half its height beyond its centre. Keep that
+       visual radius separate from the more generous mouse hit margin. */
+    float radius = -sector_y[0] * outfit_scale + SECTOR_HEIGHT * 0.5f;
+    float centre_x = -632.0f - radius * (wheel_size - 1.0f);
+    Object group = wheel_widget(widget_prefix,stock,0,GROUP_TYPE,NULL,centre_x,0,0,0,0,FIXED_BOX);
     if (!group) return false;
     visible(group, false, 0);
     Object slots = ref_at(config, 0x290);
@@ -151,8 +120,8 @@ static bool attach_hud(Object controller, bool *rebuilt)
            positions, rotations and UV flips, including a flipped bottom arrow. */
         Object arrow = ref_at(slots + ((SECTORS-i)%SECTORS)*0xa8,0x40);
         if (!arrow) return false;
-        hud.base[i] = widget(group, 1+i, IMAGE_TYPE, base, x,y,232,102,r,COPY_IMAGE_FLIPS);
-        hud.highlight[i] = widget(group, 7+i, IMAGE_TYPE, selection, x,y,232,102,r,COPY_IMAGE_FLIPS);
+        hud.base[i] = widget(group, 1+i, IMAGE_TYPE, base, x,y,232,SECTOR_HEIGHT,r,COPY_IMAGE_FLIPS);
+        hud.highlight[i] = widget(group, 7+i, IMAGE_TYPE, selection, x,y,232,SECTOR_HEIGHT,r,COPY_IMAGE_FLIPS);
         hud.arrow[i] = widget(group, 29+i, IMAGE_TYPE, arrow, *(float *)(arrow+0x40)*outfit_scale,
                               *(float *)(arrow+0x44)*outfit_scale,170,33,*(float *)(arrow+0x98),COPY_IMAGE_FLIPS);
         hud.rarity[i] = widget(group, 35+i, IMAGE_TYPE, brush, x,y,50,97,0,COPY_IMAGE_FLIPS);
@@ -191,6 +160,14 @@ static bool attach_hud(Object controller, bool *rebuilt)
     return true;
 }
 
+static void set_font_size(Object element, int font)
+{
+    if (font <= 0 || *(int *)(element+0x248) == font) return;
+    *(int *)(element+0x248) = font;
+    layout_text(element);
+    resize_text(element);
+}
+
 static void paint_page(const OutfitList *list, const Wardrobe *w, int page)
 {
     /* The weapon wheel's rarity brush takes its RGB from the active economy
@@ -198,6 +175,14 @@ static void paint_page(const OutfitList *list, const Wardrobe *w, int page)
     Object manager = ref_at(game,0x8983150);
     Object settings = manager ? ref_at(manager,0x1c0) : NULL;
     Object palette = settings ? ref_at(settings,0) : NULL;
+    if (wheel_size != 1.0f) {
+        /* The game can refresh text styles between wheel opens. Read the native
+           language/accessibility size rather than rescaling a previously fitted label. */
+        hud.title_font = scaled_pixels(style_font_size(ref_at(ref_at(hud.title,0x28),0xb8)));
+        hud.category_font = scaled_pixels(style_font_size(ref_at(ref_at(hud.category,0x28),0xb8)));
+        set_font_size(hud.prompt,hud.title_font);
+        set_font_size(hud.pages,hud.title_font);
+    }
     hud.detail_slot = -2;
     release_page_icons();
     for (int i = 0; i < SECTORS; ++i) {
@@ -223,7 +208,10 @@ static void paint_page(const OutfitList *list, const Wardrobe *w, int page)
             set_texture(hud.icon[i],tex);
         }
         bool fallback = !tex && index < list->count;
-        if (fallback) label(hud.fallback[i], list->items[index].name);
+        if (fallback) {
+            if (wheel_size != 1.0f) set_font_size(hud.fallback[i],hud.title_font);
+            label(hud.fallback[i], list->items[index].name);
+        }
         visible(hud.icon[i], tex != NULL, 0);
         visible(hud.fallback[i], fallback, 0);
         bool tinted = index < list->count && list->items[index].rarity <= 6 && palette;
@@ -238,6 +226,7 @@ static void paint_page(const OutfitList *list, const Wardrobe *w, int page)
 
 static void move_x(Object element, float x)
 {
+    x *= wheel_size;
     if (*(float *)(element+0xe0) == x) return;
     *(float *)(element+0xe0) = x;
     element[0xc0] = 1;
@@ -246,6 +235,7 @@ static void move_x(Object element, float x)
 static void place(Object element, float x, float y)
 {
     move_x(element,x);
+    y *= wheel_size;
     if (*(float *)(element+0xe4) != y) {
         *(float *)(element+0xe4) = y;
         element[0xc0] = 1;
@@ -264,8 +254,9 @@ static void paint_skills(const OutfitDetails *d)
         if (has) {
             char line[160];
             snprintf(line,sizeof line,"+%d   %s",d->skill[i].rank,d->skill[i].name);
-            fit_label(name,line,hud.category_font,171);
-            widths[i] = *(float *)(name+0x20);
+            fit_label(name,line,hud.category_font,scaled_pixels(171));
+            /* place() takes original layout units; measured text is already scaled. */
+            widths[i] = *(float *)(name+0x20) / wheel_size;
             columns[i%2] = fmaxf(columns[i%2],widths[i]+30);
         }
         if (image) set_texture(icon,d->skill[i].icon);
@@ -331,8 +322,8 @@ static void paint_detail_icons(int slot)
             bool split = named > 3;
             float center = split ? (named_index%2 ? 55.0f : -55.0f) : 0;
             y = 35 + (split ? named_index/2 : named_index)*22;
-            fit_label(name,d->weave[i].name,hud.category_font,split ? 84 : (y > 70 ? 155 : 180));
-            float width = *(float *)(name+0x20);
+            fit_label(name,d->weave[i].name,hud.category_font,scaled_pixels(split ? 84 : (y > 70 ? 155 : 180)));
+            float width = *(float *)(name+0x20) / wheel_size;
             icon_x = center - (width+6)/2;
             place(name,center+11,y);
             ++named_index;
@@ -358,14 +349,12 @@ static void paint_detail_icons(int slot)
 static void fit_label(Object element, const char *text, int natural, int limit)
 {
     int *font = (int *)(element+0x248);
-    if (natural > 0 && natural <= 128 && *font != natural) {
-        *font = natural;
-        layout_text(element);
-        resize_text(element);
-    }
+    /* Native font sizes up to 128 can reach 192 at 150%. */
+    bool fit = natural > 0 && natural <= scaled_pixels(128);
+    if (fit) set_font_size(element,natural);
     label(element,text);
     float width = *(float *)(element+0x20);
-    if (natural > 0 && natural <= 128 && isfinite(width) && width > limit && limit > 0) {
+    if (fit && isfinite(width) && width > limit && limit > 0) {
         int fitted = (int)(natural * limit / width);
         *font = fitted > 0 ? fitted : 1;
         layout_text(element);
@@ -504,7 +493,7 @@ static int mouse_target(Point mouse)
     float outer = radius*1.30f;
     if (x*x+y*y <= outer*outer) return sector_for(x,y,radius*0.69f);
     float wx = mouse.x-weapon.x, wy = mouse.y-weapon.y;
-    float weapon_outer = outer/outfit_scale;
+    float weapon_outer = outer/(outfit_scale*wheel_size);
     if (wx*wx+wy*wy <= weapon_outer*weapon_outer) return POINTER_WEAPON;
     if (mouse.x <= weapon.x && mouse.x >= centre.x-outer && fabsf(y) <= outer)
         return POINTER_GAP;

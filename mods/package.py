@@ -31,7 +31,7 @@ PRIVATE_MODS = {"MachineLab": ("Machine Lab", "0.1.1")}
 RELEASES = {"UntimedHuntingGrounds": "1.0.0", "RecoverDetachedMachineParts": "1.1.0",
             "SmartStashRestock": "1.0.0", "UpgradeShoppingList": "1.5.0",
             "SharpshotRange": "2.1.1", "ExtendedFocus": "1.8.1",
-            "ClimbingAssist": "1.0.0", "WeaponTechniquesPerAmmoType": "1.0.0", "OutfitWheel": "1.0.1"}
+            "ClimbingAssist": "1.0.0", "WeaponTechniquesPerAmmoType": "1.0.0", "OutfitWheel": "1.1.0"}
 PLAYTEST_VERSIONS = {"ModSettings": "0.2.2", "CliffRoutePrototype": "0.2.2",
                      "ValorSurgeSwitcher": "0.5.2", "GhostProgression": "0.2.1",
                      "PurgewaterSnapmaw": "0.2.7", "ShieldwingGlide": "1.2.0"}

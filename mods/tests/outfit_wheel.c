@@ -185,11 +185,15 @@ static bool text_to(Object el, char **s)
     return true;
 }
 static void texture(Object el, Object tex) { assert(el && tex); put(el,0x148,tex); }
-static void fake_layout(Object el) { assert(*(int *)(ref_at(el,0x28)+0xc8)==1); }
+static int fake_style_font(Object style) { assert(style==frame); return 15; }
+static void fake_layout(Object el) { assert(el && *(int *)(el+0x248)>0); }
 static void fake_resize(Object el)
 {
-    const char *text = label_text[ref_at(el,0x28)[23]];
-    *(float *)(el+0x20)=(float)strlen(text) * *(int *)(el+0x248)*0.6f;
+    Object cfg=ref_at(el,0x28);
+    if (*(int *)(cfg+0xc8)==HUD_TEXT_AUTO_SIZE) {
+        const char *text = label_text[cfg[23]];
+        *(float *)(el+0x20)=(float)strlen(text) * *(int *)(el+0x248)*0.6f;
+    }
 }
 static float *position(Object el, float *out, bool centred)
 {
@@ -334,7 +338,7 @@ static void setup(void)
     find_key=global_key; read_bool=fact; display_name=fake_name; release_string=drop_string; item_icon=icon_for;
     hud_parts=hud_objects; hud_find=hud_root; construct=make_resource; release=drop_resource; add_child=attach;
     visible=show; set_text=text_to; make_string=fake_string; set_texture=texture; hud_position=position; find_child=frame_for;
-    layout_text=fake_layout; resize_text=fake_resize;
+    layout_text=fake_layout; resize_text=fake_resize; style_font_size=fake_style_font;
     input_slot=get_slot; read_buttons=buttons; read_axis=axis; stock_hover=stock_aim; stock_action=stock_dispatch;
     action_pressed=slot_pressed; consume_action=mask_slot;
     controls[0]=(Controls){binding("Shift",false),binding("B",false)};
@@ -393,7 +397,12 @@ int main(int argc, char **argv)
         puts("Loaded expected bindings from the INI beside the module.");
         return 0;
     }
-    assert(argc==2); sites(argv[1]); setup();
+    assert(argc==2 || argc==3);
+    float percent = argc==3 ? strtof(argv[2],NULL) : 100.0f;
+    float scale = percent/100.0f;
+    load_wheel_size();
+    assert(wheel_size==scale);
+    sites(argv[1]); setup();
     assert(binding("F12",false).code[0]==155 && binding("Mouse4",false).code[0]==204);
     assert(!strcmp(binding("Equals",false).label,"<icon name=Key_Local_Sym_Equals>"));
     assert(!strcmp(binding("LCtrl",false).label,"<icon name=Key_Lctrl>"));
@@ -420,10 +429,26 @@ int main(int argc, char **argv)
     assert(ref_at(upper,0xb8)==divider_art && ref_at(lower,0xb8)==divider_art);
     assert(*(float *)(upper+0x98)==0 && *(float *)(lower+0x98)==0);
     assert(*(float *)(upper+0x8c)==0.53333336f && *(float *)(lower+0x8c)==0.53333336f);
-    assert(*(int *)(upper+0x50)==164 && *(float *)(upper+0x44)==21.5f && *(int *)(upper+0x54)==2);
-    assert(*(int *)(lower+0x50)==220 && *(float *)(lower+0x44)==237.5f && *(int *)(lower+0x54)==2);
+    assert(*(int *)(upper+0x50)==lroundf(164*scale) && *(float *)(upper+0x44)==21.5f*scale && *(int *)(upper+0x54)==lroundf(2*scale));
+    assert(*(int *)(lower+0x50)==lroundf(220*scale) && *(float *)(lower+0x44)==237.5f*scale && *(int *)(lower+0x54)==lroundf(2*scale));
     Object wedge=ref_at(hud.base[0],0x28), icon=ref_at(hud.icon[0],0x28);
-    assert(*(float *)(wedge+0x44)==-184.375f && *(int *)(wedge+0x50)==232 && *(int *)(wedge+0x54)==102);
+    assert(*(float *)(wedge+0x44)==-184.375f*scale && *(int *)(wedge+0x50)==lroundf(232*scale) && *(int *)(wedge+0x54)==lroundf(102*scale));
+    Projection view;
+    Point centre, top;
+    assert(projection(&view) && screen_point(&view,hud.root,&centre) && screen_point(&view,hud.icon[0],&top));
+    /* Fixture projection is half a screen pixel per HUD unit. The right
+       edge stays at its original screen X as the radius changes. */
+    float radius = centre.y-top.y;
+    assert(fabsf(radius-92.1875f*scale)<0.001f);
+    float visible_radius = radius + *(int *)(wedge+0x54)*0.25f;
+    assert(fabsf(centre.x+visible_radius-761.6875f)<=0.126f); /* Rounded widget height. */
+    assert(mouse_target(centre)==NO_SECTOR);
+    assert(mouse_target((Point){centre.x,centre.y-radius*0.68f})==NO_SECTOR);
+    assert(mouse_target((Point){centre.x,centre.y-radius*0.70f})==0);
+    for (int i=0; i<SECTORS; ++i) {
+        Point sector;
+        assert(screen_point(&view,hud.icon[i],&sector) && mouse_target(sector)==i);
+    }
     assert(mouse_target((Point){800,540})==POINTER_GAP && mouse_target((Point){810,540})==POINTER_WEAPON);
     assert(wedge[0xc8] && wedge[0xc9] && !icon[0xc8] && !icon[0xc9]);
     assert(hud.arrow[1][0x78] && hud.highlight[1][0x78]);
@@ -441,18 +466,25 @@ int main(int argc, char **argv)
     assert(*(float *)(hud.diamonds[0]+0xe0)<0 && *(float *)(hud.diamonds[4]+0xe0)>0);
     assert(!strcmp(hud.details[1].weave[0].name,"Melee Damage +2"));
     assert(hud.weave_name[0][0x78] && !hud.weave_name[1][0x78] && !hud.weave_name[2][0x78]);
+    float weave_width=*(float *)(hud.weave_name[0]+0x20);
+    assert(fabsf(*(float *)(hud.weaves[0]+0xe0)+(weave_width+6*scale)/2)<0.001f);
     assert(hud.weave_divider[0x78] && hud.skill_divider[0x78]);
     assert(hud.details[1].skills==6 && hud.details[2].skills==4 && hud.details[3].skills==4);
     for (int i=0; i<6; ++i) {
         assert(hud.details[1].skill[i].rank==2 && hud.skill_name[i][0x78] && ref_at(hud.skill_icon[i],0x148)==skill_art[i]);
-        assert(*(float *)(hud.skill_name[i]+0xe4)==254+(i/2)*25);
+        assert(*(float *)(hud.skill_name[i]+0xe4)==(254+(i/2)*25)*scale);
     }
     assert(!strcmp(label_text[ref_at(hud.skill_name[0],0x28)[23]],"+2   Power Attack+"));
     int reads=skill_lookups;
     tick(); tick(); assert(skill_lookups==reads);
     assert(!strcmp(last_category,"Warrior") && !hud.prompt[0x78]);
+    char keyboard_page[64];
+    if (percent==100) strcpy(keyboard_page,"1 / 2   <icon name=Key_B>");
+    else snprintf(keyboard_page,sizeof keyboard_page,"1 / 2   <icon name=Key_B scale=%ld>",lroundf(percent));
+    assert(!strcmp(label_text[27],keyboard_page));
     detail_label(hud.title,"Tenakth High Marshal With A Long Localized Name",hud.title_font);
-    assert(*(int *)(hud.title+0x248) < hud.title_font && *(float *)(hud.title+0x20)<=222);
+    assert(hud.title_font==lroundf(15*scale) && hud.category_font==hud.title_font);
+    assert(*(int *)(hud.title+0x248) < hud.title_font && *(float *)(hud.title+0x20)<=lroundf(222*scale));
     detail_label(hud.title,"Outfit 1",hud.title_font); assert(*(int *)(hud.title+0x248)==hud.title_font);
     int before_shift=visibility_calls;
     sample[0x20+139]=0; tick(); press(139);
@@ -478,7 +510,10 @@ int main(int argc, char **argv)
     stick[0]=0; tick(); stick[1]=1; tick(); assert(session.sector==0);
     starting_owner=1; stick[1]=-1; tick(); assert(session.sector==0);
     starting_owner=-1; stick[1]=1;
-    assert(!strcmp(last_prompt,"<icon name=Xbox_Left_Thumbstick_Button>"));
+    char expected_glyph[64];
+    if (percent==100) strcpy(expected_glyph,"<icon name=Xbox_Left_Thumbstick_Button>");
+    else snprintf(expected_glyph,sizeof expected_glyph,"<icon name=Xbox_Left_Thumbstick_Button scale=%ld>",lroundf(percent));
+    assert(!strcmp(last_prompt,expected_glyph) && *(int *)(hud.prompt+0x248)==lroundf(15*scale));
     press(38); assert(session.page==1 && session.sector==-1);
     stick[1]=0; tick(); stick[1]=1; tick();
     /* Rehash two equal resource keys. Only the chosen instance can equip. */
