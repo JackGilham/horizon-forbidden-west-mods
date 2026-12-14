@@ -43,7 +43,7 @@ def verify(archive_path):
         files = config.findall("requiredInstallFiles/file")
         version_tuple = tuple(map(int, version.split(".")))
         weapon_ranges = title in ("Weapon Ranges", "Increased Weapon Ranges")
-        has_config = (weapon_ranges or title in ("Sharpshot Range", "Shieldwing Glide", "Climbing Assist", "Outfit Wheel") or (title == "Extended Focus" and version_tuple >= (1, 1, 0))
+        has_config = (weapon_ranges or title in ("Sharpshot Range", "Shieldwing Glide", "Climbing Assist", "Outfit Wheel", "Second Weapon Wheel") or (title == "Extended Focus" and version_tuple >= (1, 1, 0))
                       or (title == "Valor Surge Switcher" and version_tuple >= (0, 3, 0))
                       or (title == "Upgrade Shopping List" and version_tuple >= (1, 4, 0))
                       or (title == "Recover Detached Machine Parts" and version_tuple >= (1, 1, 0)))
@@ -64,6 +64,12 @@ def verify(archive_path):
                 ini = ConfigParser(interpolation=None)
                 ini.read_string(archive.read(settings).decode("ascii"))
                 assert ini["Display"].getfloat("ScalePercent") == 100
+            if title == "Second Weapon Wheel":
+                settings_ini = ConfigParser(interpolation=None)
+                settings_ini.read_string(archive.read(settings).decode("ascii"))
+                key = "L" if version_tuple >= (0, 1, 1) else "K"
+                assert settings_ini["Keyboard"]["Toggle"] == key and settings_ini["Controller"]["Toggle"] == "RT"
+                defaults[title] = []
             if title == "Shieldwing Glide" and version_tuple >= (1, 2, 0):
                 ini = ConfigParser(interpolation=None)
                 ini.read_string(archive.read(settings).decode("ascii"))

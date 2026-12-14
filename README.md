@@ -11,6 +11,7 @@ Each mod has its own installation and configuration instructions.
 | Mod Settings | [README](mods/ModSettings/README.txt) |
 | Outfit Wheel | [README](mods/OutfitWheel/README.txt) |
 | Recover Detached Machine Parts | [README](mods/RecoverDetachedMachineParts/README.txt) |
+| Second Weapon Wheel | [Controls and Inventory setup](mods/SecondWeaponWheel/README.txt) |
 | Shieldwing Glide (playtest) | [Glider and flying-mount settings](mods/ShieldwingGlide/README.txt) |
 | Smart Stash Restock | [README](mods/SmartStashRestock/README.txt) |
 | Untimed Arena Medals | [Native plug-in](native/package/README.txt) and [standalone installer](native/standalone-readme.txt) |
@@ -50,6 +51,7 @@ by these mods. Each of their release archives includes `MinHook-LICENSE.txt`.
 - Extended Focus
 - Increased Weapon Ranges
 - Outfit Wheel
+- Second Weapon Wheel
 - Recover Detached Machine Parts
 - Smart Stash Restock
 - Upgrade Shopping List

@@ -1,0 +1,65 @@
+Second Weapon Wheel 1.0.0
+Horizon Forbidden West Complete Edition for Windows | Steam 1.5.80.0
+
+Second Weapon Wheel adds six weapon slots on a second page of Aloy's weapon
+wheel. Wheel I starts with the weapons you have equipped. Wheel II starts
+empty. Both pages use the game's ammo, crafting and weapon techniques.
+
+Installation
+Close the game and install Horizon Forbidden West Native Loader with winmm.dll
+beside HorizonForbiddenWest.exe. In Vortex, install the ZIP, enable Second
+Weapon Wheel and deploy. For a manual install, copy the plugins folder from
+the ZIP beside HorizonForbiddenWest.exe.
+
+Using the wheels
+1. Open Inventory > Weapons. Select a carried weapon and choose Equip.
+2. In the slot picker, the numeral above the center prompt shows your current
+   wheel. Press L on keyboard, RT on Xbox or R2 on PlayStation to change it.
+3. Highlight a sector and confirm. If that weapon was on the other wheel,
+   its previous slot becomes empty. Other weapons keep their positions.
+   Canceling the assignment leaves the weapon in its previous slot.
+4. During gameplay, hold the weapon wheel open and tap the same binding.
+   I or II appears above the weapon portrait. Aim and release to select a
+   weapon and ammo, or use the usual controls to craft or select a technique.
+
+Switching pages in the picker changes the active equipped set immediately.
+Inventory and the carried side of the stash show one numeral and slot icon
+per assigned weapon. Two copies of a weapon can be assigned independently.
+Storing a weapon frees its slot. To use it again, retrieve it and assign it
+from Inventory.
+
+Controls
+With the game closed, edit plugins\SecondWeaponWheel.ini. Under [Keyboard]
+or [Controller], set Toggle to a control that is free in both the open wheel
+and the Inventory picker. Restart the game to apply your changes.
+
+Keyboard defaults to Toggle=L. For a mouse-wheel click, use Toggle=Mouse3.
+Mouse4 and Mouse5 are the side buttons. WheelUp and WheelDown bind the two
+scroll directions. Controller defaults to Toggle=RT (R2 on PlayStation).
+Set Toggle=None under a device section to disable its shortcut.
+
+Upgrading from a playtest
+Replace the earlier version in Vortex and deploy. If you have custom
+bindings, keep your INI. The old 0.1.0 keyboard default was K.
+Open Inventory > Weapons or the gameplay wheel after loading. If an old
+layout assigned a weapon to both wheels, Wheel I keeps it. If a weapon
+was already stashed under 0.1.4 or earlier, open the stash once to clear
+its old slots.
+
+Saves and troubleshooting
+The active equipped set is part of the normal game save. The mod stores
+both layouts in %LOCALAPPDATA%\HFW Second Weapon Wheel\loadouts.bin and
+identifies each weapon by instance, including its upgrades and coils.
+Saves with the same equipped melee weapon and slot order can share layouts.
+A new spear or unrecognised layout can start a new pair.
+
+Fixed challenge loadouts can temporarily block a switch. Heavy weapons use
+a separate game system. If a saved weapon is unavailable, check your bag
+and open the stash. The mod can clear a confirmed stash transfer. If a
+switch is interrupted, follow the on-screen prompt to restore the wheel.
+For support, include the affected slots and %TEMP%\HFW-SecondWeaponWheel.log.
+
+Uninstall
+Select the wheel you want to keep equipped and close the game. Disable the
+mod in Vortex and deploy. For a manual install, remove SecondWeaponWheel.dll
+and SecondWeaponWheel.ini from plugins.

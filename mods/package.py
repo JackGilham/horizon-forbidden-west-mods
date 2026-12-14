@@ -23,6 +23,7 @@ MODS = {
     "WeaponTechniquesPerAmmoType": "Weapon Techniques per Ammo Type",
     "ValorSurgeSwitcher": "Valor Surge Switcher",
     "OutfitWheel": "Outfit Wheel",
+    "SecondWeaponWheel": "Second Weapon Wheel",
     "GhostProgression": "Ghost Progression",
     "PurgewaterSnapmaw": "Purgewater Snapmaw",
 }
@@ -31,7 +32,8 @@ PRIVATE_MODS = {"MachineLab": ("Machine Lab", "0.1.1")}
 RELEASES = {"UntimedHuntingGrounds": "1.0.0", "RecoverDetachedMachineParts": "1.1.0",
             "SmartStashRestock": "1.0.0", "UpgradeShoppingList": "1.5.0",
             "SharpshotRange": "2.1.1", "ExtendedFocus": "1.8.1",
-            "ClimbingAssist": "1.0.0", "WeaponTechniquesPerAmmoType": "1.0.0", "OutfitWheel": "1.1.0"}
+            "ClimbingAssist": "1.0.0", "WeaponTechniquesPerAmmoType": "1.0.0", "OutfitWheel": "1.1.0",
+            "SecondWeaponWheel": "1.0.0"}
 PLAYTEST_VERSIONS = {"ModSettings": "0.2.2", "CliffRoutePrototype": "0.2.2",
                      "ValorSurgeSwitcher": "0.5.2", "GhostProgression": "0.2.1",
                      "PurgewaterSnapmaw": "0.2.7", "ShieldwingGlide": "1.2.0"}
@@ -82,7 +84,7 @@ def main():
             dependency = name in {"SmartStashRestock", "RecoverDetachedMachineParts",
                                   "UpgradeShoppingList", "ExtendedFocus", "ClimbingAssist", "SharpshotRange",
                                   "WeaponTechniquesPerAmmoType", "CliffRoutePrototype", "ValorSurgeSwitcher",
-                                  "OutfitWheel", "GhostProgression", "PurgewaterSnapmaw", "MachineLab"}
+                                  "OutfitWheel", "SecondWeaponWheel", "GhostProgression", "PurgewaterSnapmaw", "MachineLab"}
             if dependency:
                 flags += ["-I", str(dep / "include")]
                 for unit in ("buffer.c", "hook.c", "trampoline.c", "hde/hde64.c"):

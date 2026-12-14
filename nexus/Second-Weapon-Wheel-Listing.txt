@@ -1,0 +1,63 @@
+Nexus upload fields
+
+Game: Horizon Forbidden West
+Mod name: Second Weapon Wheel
+Category: Miscellaneous
+Tags: Gameplay, Quality of Life
+Author: TwistedAnimator
+Version: 1.0.0
+Main file: Second Weapon Wheel 1.0.0
+Upload archive: Second Weapon Wheel-1.0.0.zip
+Requirement: Horizon Forbidden West Native Loader by ewanhowell5195 (mod 223)
+
+Short description
+
+Equip up to twelve weapons across two six-slot wheels. Switch pages with a configurable keyboard, mouse or controller binding. Inventory and stash cards show each assigned weapon's wheel and slot.
+
+Main file description
+
+For Horizon Forbidden West Complete Edition on Windows, Steam build 1.5.80.0. Install Native Loader, then install and deploy this ZIP with Vortex.
+
+Main description (BBCode)
+
+[b]Second Weapon Wheel[/b]
+
+Keep six more weapons ready on a second page of Aloy's weapon wheel. Wheel I starts with your equipped weapons and Wheel II starts empty. Both pages use the game's ammo selection, crafting and weapon techniques.
+
+[b]Controls[/b]
+
+Hold the weapon wheel open and tap [b]L[/b] on keyboard, [b]RT[/b] on Xbox or [b]R2[/b] on PlayStation. The numeral above the weapon portrait shows which wheel is active.
+
+[b]Assigning weapons[/b]
+
+Open Inventory > Weapons, select a carried weapon and choose Equip. Look for I or II above the center prompt. Use the same binding to change pages, highlight a slot and confirm. Assigning a weapon to a different wheel frees its former slot. Separately owned copies can go on different wheels.
+
+In Inventory and on the carried side of the stash, the numeral identifies the wheel and the green wedge identifies its slot. Storing a weapon clears its assignment. Retrieve it and use Equip to put it back on a wheel.
+
+[b]Changing the binding[/b]
+
+With the game closed, edit plugins\SecondWeaponWheel.ini. The [Keyboard] and [Controller] sections each have a Toggle setting. For middle mouse click, set Toggle=Mouse3 under [Keyboard]. Mouse4 and Mouse5 select the side buttons. Restart the game after editing.
+
+[b]Installation and removal[/b]
+
+Install [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Horizon Forbidden West Native Loader[/url]. With the game closed, install the ZIP in Vortex, enable Second Weapon Wheel and deploy. For a manual install, copy the plugins folder beside HorizonForbiddenWest.exe.
+
+To uninstall, select the wheel you want to keep equipped and close the game. Disable the mod in Vortex and deploy, or remove the DLL and INI from plugins for a manual install.
+
+[b]Saved layouts[/b]
+
+The game saves the active equipment as usual. The mod keeps both layouts in %LOCALAPPDATA%\HFW Second Weapon Wheel\loadouts.bin. When upgrading from a test build that allowed a weapon on both wheels, Wheel I keeps the assignment. Fixed challenge loadouts can temporarily prevent switching.
+
+[b]Credits[/b]
+
+TwistedAnimator and Codex
+[url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] by ewanhowell5195
+[url=https://github.com/TsudaKageyu/minhook/tree/v1.3.4]MinHook[/url] by Tsuda Kageyu and contributors
+
+Nexus changelog entry for 1.0.0
+
+First public release. Adds a second six-slot weapon wheel, configurable page switching, and wheel and slot markers in Inventory and the stash.
+
+AI disclosure
+
+Codex assisted with game research, plug-in code, testing and listing text.
