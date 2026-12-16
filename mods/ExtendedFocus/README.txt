@@ -1,4 +1,4 @@
-Extended Focus 1.8.1
+Extended Focus 1.8.2
 Horizon Forbidden West Complete Edition for Windows | Steam build 1.5.80.0
 
 Scout machines from farther away. The default Focus tag and tagged patrol
@@ -55,7 +55,8 @@ the same overlay surface active until you leave full Focus.
 In full Focus, aim at a scannable object such as a Metal Flower and use
 your usual Tag button. You can also select and tag lootable valuables
 caches and supply chests. Use Tag again to remove the marker. Emptying a
-tagged cache clears its marker.
+tagged cache clears its marker. Audio datapoints keep the game's original
+tagging rules so you can use Play Audio Log directly in Focus.
 
 Once a machine scan is complete, hold Tag Part (E on the default keyboard
 layout) until the game's hold ring fills to tag all its available parts.

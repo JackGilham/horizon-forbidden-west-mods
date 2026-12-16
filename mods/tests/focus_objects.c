@@ -76,7 +76,7 @@ static void verify_sites(const char *path)
     Obj stock = MapViewOfFile(map, FILE_MAP_READ, 0, 0, 0);
     Obj game = VirtualAlloc(NULL, 0x949f000, MEM_RESERVE, PAGE_NOACCESS);
     assert(stock && game);
-    const unsigned pages[] = {0x106e000, 0x1085000, 0x1084000, 0x1094000, 0x1112000};
+    const unsigned pages[] = {0x106d000, 0x106e000, 0x1073000, 0x1085000, 0x1084000, 0x1094000, 0x1112000};
     for (size_t i = 0; i < ARRAYSIZE(pages); ++i) {
         Obj page = game + pages[i];
         assert(VirtualAlloc(page, 4096, MEM_COMMIT, PAGE_READWRITE));
@@ -85,20 +85,50 @@ static void verify_sites(const char *path)
     game[0x1094190] ^= 1;
     assert(!install_object_tags(game));
     game[0x1094190] ^= 1;
+    game[0x106d2f3] ^= 1;
+    assert(!install_object_tags(game));
+    game[0x106d2f3] ^= 1;
     for (size_t i = 0; i < ARRAYSIZE(pages); ++i) {
         DWORD old;
         assert(VirtualProtect(game + pages[i], 4096, PAGE_EXECUTE_READ, &old));
     }
     assert(install_object_tags(game) && install_object_tags(game));
-    valid_selection = select_target;
+    /* Exercise the real stock predicate via its trampoline. Stub only the
+       selection lookup called by both it and the expanded object check. */
+    assert(MH_CreateHook(game + 0x10731c0, select_target, NULL) == MH_OK);
+    assert(MH_EnableHook(game + 0x10731c0) == MH_OK);
     BYTE (*eligible)(Obj) = (void *)(game + 0x106e200);
     assert(!eligible(focus) && !visited);
     focus[0x4b0] = focus[0x177] = 1;
     assert(!eligible(focus) && !visited);
     focus[0x177] = 0;
+    assert(!eligible(focus) && !visited);
+    focus[0x164] = 4;
     assert(!eligible(focus) && visited == 1);
     selection = TRUE;
     assert(eligible(focus) && visited == 2);
+
+    BYTE cube[0x80] = {0}, audio[8] = {0}, entry[0x20] = {0};
+    BYTE handle[16] = {0}, target[0x28] = {0}, definition[0x60] = {0};
+    put(focus, 0x378, handle); put(handle, 0, target); handle[15] = 8;
+    put(target, 0x20, definition);
+    put(focus, 0x3a8, cube);
+    assert(eligible(focus) && visited == 3); /* Text only. */
+    put(cube, 0x78, audio);
+    assert(eligible(focus) && visited == 4);
+    put(audio, 0, entry);
+    assert(eligible(focus) && visited == 5); /* Empty streaming ID. */
+    entry[0x10] = 1;
+    assert(!eligible(focus) && visited == 6); /* Leave the shared button for playback. */
+    entry[0x10] = 0; entry[0x1f] = 1;
+    assert(!eligible(focus) && visited == 7);
+    definition[0x58] = 1;
+    assert(eligible(focus) && visited == 8); /* Stock explicitly allows tagging. */
+    selection = FALSE;
+    assert(!eligible(focus) && visited == 9);
+    selection = TRUE; definition[0x58] = 0;
+    put(focus, 0x3a8, NULL); put(focus, 0x378, NULL);
+    assert(eligible(focus) && visited == 10); /* Back to an ordinary object. */
     assert(MH_Uninitialize() == MH_OK);
     for (size_t i = 0; i < ARRAYSIZE(pages); ++i)
         assert(!memcmp(stock + pages[i], game + pages[i], 4096));
@@ -168,5 +198,5 @@ int main(int argc, char **argv)
     assert(!marker_count && added == removed && added == linked && dropped == added * 4);
     assert(refs(type) == 2 && refs(icon) == 2 && refs(palette) == 2);
     VirtualFree(image, 0, MEM_RELEASE);
-    puts("Full Focus tag gates, Metal Flower and cache lifecycle, HUD refs and build-specific hooks passed.");
+    puts("Audio log tag rules, Full Focus gates, Metal Flower and cache lifecycle, HUD refs and hooks passed.");
 }

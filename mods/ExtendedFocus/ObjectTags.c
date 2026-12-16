@@ -9,6 +9,7 @@ typedef BYTE *Obj;
 static Obj image;
 static Obj (*component)(Obj, Obj);
 static BYTE (*valid_selection)(Obj, BYTE);
+static BYTE (*stock_manual_tag)(Obj);
 static void (*tag_message)(Obj, Obj), (*prepare_removal)(Obj, Obj), (*finish_looting)(Obj);
 static void (*query_loot)(Obj, Obj), (*set_tag)(Obj, Obj, BYTE);
 static void *(*allocate)(size_t);
@@ -207,13 +208,25 @@ static void on_finish_looting(Obj loot)
     finish_looting(loot);
 }
 
-/* The stock prompt and input share these two activity gates and the same
-   selection predicate. It checks the full Focus state, resolved scan
-   definition, faction and target vetoes. The extra stock Taggable test is
-   what excluded ordinary scannables such as Metal Flowers. */
+/* Match the Play Audio Log check in both Focus input (0x106d2e0) and
+   the HUD (0x1499563). A streaming reference can have an empty ID. */
+static BOOL has_audio_log(Obj focus)
+{
+    Obj cube = ptr(focus, 0x3a8);
+    Obj audio = cube ? ptr(cube, 0x78) : NULL;
+    Obj entry = audio ? ptr(audio, 0) : NULL;
+    static const BYTE empty[16];
+    return entry && memcmp(entry + 0x10, empty, sizeof empty) != 0;
+}
+
+/* This gate controls both the prompt and input. The game can consume
+   Tag Part before it checks for a part, ahead of Play Audio Log. Keep
+   the original Taggable rule on recordings, even with a shared button. */
 static BYTE allow_manual_tag(Obj focus)
 {
-    return !focus[0x177] && focus[0x4b0] && valid_selection(focus + 0x200, 0);
+    if (focus[0x177] || !focus[0x4b0] || focus[0x164] < 4) return FALSE;
+    if (has_audio_log(focus)) return stock_manual_tag(focus);
+    return valid_selection(focus + 0x200, 0);
 }
 
 BOOL install_object_tags(Obj game)
@@ -221,14 +234,17 @@ BOOL install_object_tags(Obj game)
     if (image) return TRUE;
     struct Site { unsigned rva; const char *bytes; size_t length; void *hook; void **original; };
     const struct Site sites[] = {
-        {0x106e200, "\x48\x83\xec\x28\x80\xb9\x77\x01\x00\x00\x00", 11, allow_manual_tag, NULL},
+        {0x106e200, "\x48\x83\xec\x28\x80\xb9\x77\x01\x00\x00\x00", 11, allow_manual_tag, (void **)&stock_manual_tag},
         {0x1085950, "\x48\x8b\xc4\x48\x89\x48\x08\x55\x53", 9, on_tag, (void **)&tag_message},
         {0x1084c80, "\x40\x53\x56\x57\x48\x83\xec\x50", 8, on_removal, (void **)&prepare_removal},
         {0x1112070, "\x48\x89\x5c\x24\x08\x48\x89\x74\x24\x10", 10, on_finish_looting, (void **)&finish_looting}
     };
     for (size_t i = 0; i < ARRAYSIZE(sites); ++i)
         if (memcmp(game + sites[i].rva, sites[i].bytes, sites[i].length)) return FALSE;
-    if (memcmp(game + 0x106e22e, "\xe8\x8d\x4f\x00\x00", 5) ||
+    if (memcmp(game + 0x106d2e0, "\x48\x8b\x86\xa8\x03\x00\x00", 7) ||
+        memcmp(game + 0x106d2f0, "\x48\x8b\x48\x78", 4) ||
+        memcmp(game + 0x106d309, "\x48\x8b\x41\x18\x48\x0b\x41\x10", 8) ||
+        memcmp(game + 0x106e22e, "\xe8\x8d\x4f\x00\x00", 5) ||
         memcmp(game + 0x106e26c, "\x80\x78\x58\x00\x0f\x95\xc0", 7) ||
         memcmp(game + 0x1094190, "\xe9\xbb\x17\xff\xff", 5) ||
         memcmp(game + 0x10942e0, "\xe9\x9b\x09\xff\xff", 5)) return FALSE;

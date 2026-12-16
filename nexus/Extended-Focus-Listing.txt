@@ -3,7 +3,7 @@ Nexus upload fields
 Mod name: Extended Focus
 Main file: Extended Focus
 File category: Main files
-Version: 1.8.1
+Version: 1.8.2
 Category: Miscellaneous
 Tags: Gameplay, Quality of Life
 Requirement: Native Loader by ewanhowell5195 — https://www.nexusmods.com/horizonforbiddenwest/mods/223
@@ -39,7 +39,7 @@ You can ping while aiming a Hunter, Warrior or Sharpshot bow or a Spike Thrower.
 
 Aim at a highlighted target in full Focus to see its distance from Aloy inside the lower half of the reticle. The readout is intended for borderless or windowed play.
 
-Use the usual Tag button on anything you can select in full Focus, including Metal Flowers. Lootable valuables caches and supply chests can also be selected and tagged. Press Tag again to remove a marker, or empty a tagged cache to clear it. Set [b]Enabled=0[/b] under [ObjectTags] in plugins\ExtendedFocus.ini to restore the original tag targets.
+Use the usual Tag button on scannable objects in full Focus, including Metal Flowers. Lootable valuables caches and supply chests can also be selected and tagged. Press Tag again to remove a marker, or empty a tagged cache to clear it. Audio datapoints keep the game's original tagging rules so you can play recordings directly in Focus. Set [b]Enabled=0[/b] under [ObjectTags] in plugins\ExtendedFocus.ini to restore the original tag targets.
 
 Once a machine scan finishes, hold your mapped [b]Tag Part[/b] control (E by default on keyboard) until the game's hold ring fills. This tags all available parts on that machine and keeps existing tags. A tap still toggles the selected part. The hold prompt disappears when all available parts are tagged and returns if you untag a part.
 
@@ -64,6 +64,10 @@ Close the game, disable or remove Extended Focus in Vortex, and deploy. For a ma
 [b]Credits[/b]
 
 OpenAI Codex generated the plug-in code and documentation. [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] by ewanhowell5195.
+
+Changelog for 1.8.2
+
+Object tagging now leaves the Play Audio Log control available when it shares a button with Tag Part (E by default on keyboard).
 
 Changelog for 1.8.1
 
