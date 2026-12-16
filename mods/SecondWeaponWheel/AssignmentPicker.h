@@ -85,6 +85,7 @@ static bool equipment_context(Object equipment)
     Object ctrl = component(actor + 0xa0, game + 0x21e6c30);
     if (!ctrl) return false;
     player_context(ctrl, actor, equipment);
+    mouse_release_controller=NULL;
     pending = false;
     return synchronize(actor, equipment);
 }
@@ -176,10 +177,12 @@ static void edit_inventory(Object menu, size_t equipment_offset, void (*operatio
     if (!ready || !menu || !take_wheel_lock()) { operation(menu); return; }
     bool observed = equipment_context(ref_at(menu, equipment_offset));
     Object actor = session.actor, equipment = session.equipment;
+    PageQuickSwap quick={0};
+    if (observed) quick=capture_quick(&session.pair);
     LONG epoch = load_generation;
     operation(menu);
     if (observed && epoch == load_generation && stable_context(actor, equipment))
-        synchronize(actor, equipment);
+        synchronize_edit(actor,equipment,&quick);
     leave_wheel_lock();
 }
 

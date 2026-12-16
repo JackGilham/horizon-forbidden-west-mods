@@ -8,6 +8,7 @@
 
 static Object game;
 #include "Equipment.h"
+#include "QuickSwap.h"
 #include "Library.h"
 #include "PageHud.h"
 
@@ -15,8 +16,13 @@ static Binding toggle[2];
 static void (*stock_button)(Object, Object);
 static void (*stock_gather)(Object, Object, BYTE, bool);
 static void (*stock_load)(Object);
+static void (*stock_selection)(Object);
+static bool (*stock_wield_check)(Object);
+static _Atomic(Object) mouse_release_controller;
 static volatile LONG load_generation;
 static _Atomic bool ready, pending;
+static _Atomic unsigned settling_selection;
+static unsigned selection_revision;
 static SRWLOCK wheel_lock = SRWLOCK_INIT;
 static const uint64_t closed = UINT64_C(0xffefffffffffffff);
 static struct {
@@ -68,6 +74,48 @@ static bool foreground(void)
     return window && GetWindowThreadProcessId(window, &pid) && pid == GetCurrentProcessId();
 }
 
+/* On normal wheel release, stock skips selecting the hovered entity when
+   its sector AND ammo numbers equal Current. A gameplay page switch can
+   replace that sector's weapon without changing either number. */
+static bool needs_mouse_release(Object ctrl,const void *caller)
+{
+    if (caller!=game+0x122b3d9 || mouse_release_controller!=ctrl ||
+        *(uint64_t *)(ctrl+0x98)!=closed || !foreground()) return false;
+    int sector=*(int *)(ctrl+0x8c);
+    Object *entities=(Object *)ref_at(ctrl,0xc0);
+    if (sector<0 || sector>=WHEEL_SLOTS || !entities || *(int *)(ctrl+0xb8)!=WHEEL_SLOTS ||
+        *(int *)(ctrl+0xbc)<WHEEL_SLOTS || !entities[sector]) return false;
+    Object actor=ref_at(ctrl,0x48);
+    if (!actor) return false;
+    AcquireSRWLockShared(&card_state_lock);
+    Object equipment=card_state.equipment;
+    bool bound=!card_state.assigning && card_state.generation==load_generation &&
+               card_state.actor==actor && !memcmp(actor+8,&card_state.owner,sizeof(ItemId));
+    ItemId wanted=card_state.pair.page[card_state.pair.active].slot[sector];
+    ReleaseSRWLockShared(&card_state_lock);
+    if (!bound || !equipment || equal_id(&wanted,&empty_id) || !stable_context(actor,equipment)) return false;
+    int count=0;
+    Object *row=equipment_group(equipment,WEAPON_GROUP,&count);
+    if (!row || count!=WHEEL_SLOTS || !owned_weapon(actor,row[sector]) ||
+        memcmp(row[sector]+8,&wanted,sizeof wanted) || ref_at(row[sector],0x88)!=entities[sector]) return false;
+    Object wield=component(actor+0xa0,game+0x21ff780);
+    if (!wield) return false;
+    Object pending_item=ref_at(wield,0x60);
+    return entities[sector]!=(pending_item ? pending_item : ref_at(wield,0x58));
+}
+
+static __attribute__((noinline)) bool wield_check(Object ctrl)
+{
+    return stock_wield_check(ctrl) || needs_mouse_release(ctrl,__builtin_return_address(0));
+}
+
+static void finish_mouse_release(Object ctrl,const void *caller)
+{
+    /* The dispatcher runs this tail after every closed action, including
+       cancel. Other calls to stock_selection may occur before release. */
+    if (caller==game+0x122b98a && mouse_release_controller==ctrl) mouse_release_controller=NULL;
+}
+
 static void feedback(const char *display, const char *log)
 {
     session.notice = display;
@@ -86,6 +134,8 @@ static bool player_context(Object ctrl, Object actor, Object equipment)
     session.generation = epoch;
     session.opened = closed;
     pending = false;
+    mouse_release_controller=NULL;
+    settling_selection = false;
     memcpy(&session.owner, actor+8, sizeof(ItemId));
     return true;
 }
@@ -96,6 +146,62 @@ static bool save_layout_changes(void)
     publish_cards(&session.pair,session.recovery);
     if (session.dirty) feedback("Could not save wheel", "Could not persist edited wheel slots. Will retry.\r\n");
     return !session.dirty;
+}
+
+/* While native equipment is being replaced, the numeric current/previous
+   still describe the old six sectors. A second page flip can happen before
+   the game observes the newly wielded weapon (particularly in Inventory). */
+static PageQuickSwap capture_quick(const WheelPair *pair)
+{
+    const Loadout *page=&pair->page[pair->active];
+    if (!settling_selection) return native_history(session.controller,page);
+    PageQuickSwap quick=pair->quick[pair->active];
+    quick.marked=read_pick(session.controller,MARKED_PICK,page);
+    return quick;
+}
+
+static void restore_quick(const WheelPair *pair)
+{
+    const Loadout *page=&pair->page[pair->active];
+    const PageQuickSwap *quick=&pair->quick[pair->active];
+    NativePick picks[]={native_pick(page,&quick->marked),native_pick(page,&quick->previous)};
+    if (picks[0].sector>=0 && !quick_swap_enabled()) picks[0]=(NativePick){-1,-1};
+    memcpy(session.controller+MARKED_PICK,picks,sizeof picks);
+    if (++selection_revision==0) ++selection_revision;
+    settling_selection=selection_revision;
+}
+
+/* Stock measures the actually wielded instance after equipment changes,
+   then copies the old numeric current into previous. Reconcile that one
+   transition by identity. Subsequent weapon and ammo changes stay native. */
+static void update_selection(Object ctrl)
+{
+    finish_mouse_release(ctrl,__builtin_return_address(0));
+    unsigned revision=settling_selection;
+    stock_selection(ctrl);
+    if (!revision || !TryAcquireSRWLockExclusive(&wheel_lock)) return;
+    if (revision==settling_selection && ctrl==session.controller && session.bound && !session.recovery &&
+        session.generation==load_generation && ref_at(ctrl,0x48)==session.actor &&
+        equal_id(&session.owner,(const ItemId *)(session.actor+8))) {
+        const Loadout *page=&session.pair.page[session.pair.active];
+        const PageQuickSwap *quick=&session.pair.quick[session.pair.active];
+        WeaponPick current=read_pick(ctrl,CURRENT_PICK,page);
+        bool wielding=!equal_id(&current.weapon,&empty_id);
+        bool remembered=!equal_id(&quick->current.weapon,&empty_id);
+        const WeaponPick *previous=&quick->previous;
+        if (remembered && memcmp(&quick->current,&current,sizeof current) &&
+            (equal_id(&previous->weapon,&empty_id) || !memcmp(previous,&current,sizeof current)))
+            previous=&quick->current;
+        NativePick pick=native_pick(page,previous);
+        bool changed=memcmp(ctrl+PREVIOUS_PICK,&pick,sizeof pick)!=0;
+        /* A transient empty hand must not consume a remembered history. */
+        bool settled=wielding || (!remembered && equal_id(&quick->previous.weapon,&empty_id));
+        if ((changed || settled) && stable_context(session.actor,session.equipment)) {
+            if (changed) memcpy(ctrl+PREVIOUS_PICK,&pick,sizeof pick);
+            if (settled) settling_selection=false;
+        }
+    }
+    ReleaseSRWLockExclusive(&wheel_lock);
 }
 
 static bool get_pair(Object actor, Object equipment, const Deposit *deposited)
@@ -129,6 +235,14 @@ static bool get_pair(Object actor, Object equipment, const Deposit *deposited)
         session.notice = "Assign a distinctive weapon in Inventory";
         return false;
     }
+    bool filtered=memcmp(&pair.page[pair.active],&live,sizeof live) ||
+        (index>=0 && memcmp(&pair.page[pair.active],&library.pairs[index].page[pair.active],sizeof live));
+    if (filtered) {
+        pair.quick[pair.active]=native_history(session.controller,&live);
+        prune_quick_picks(&pair);
+    }
+    if (session.index!=index || session.pair.active!=pair.active || !equal_id(&session.pair.anchor,&anchor))
+        settling_selection=false;
     session.pair = pair;
     session.index = index;
     /* A v1 game save on II can still physically equip a weapon now owned
@@ -152,13 +266,14 @@ static bool get_pair(Object actor, Object equipment, const Deposit *deposited)
     }
     session.bound = true;
     session.migrating=false;
+    if (filtered) restore_quick(&pair);
     if (index>=0 && (upgrade_pending || memcmp(&pair.old_second,&library.pairs[index].old_second,sizeof(Loadout)) ||
         memcmp(pair.page,library.pairs[index].page,sizeof pair.page))) return save_layout_changes();
     publish_cards(&pair,false);
     return true;
 }
 
-static bool synchronize(Object actor, Object equipment)
+static bool synchronize_edit(Object actor, Object equipment,const PageQuickSwap *before)
 {
     if (!session.bound) return get_pair(actor, equipment,NULL);
     if (session.dirty && !save_layout_changes()) return false;
@@ -172,17 +287,24 @@ static bool synchronize(Object actor, Object equipment)
     if (!memcmp(&live, &session.pair.page[session.pair.active], sizeof live)) return true;
     ItemHints hints;
     if (!resolve_bank(actor,&live,&hints)) return false;
+    session.pair.quick[session.pair.active]=before ? *before : capture_quick(&session.pair);
     claim_equipped(&session.pair,&live);
+    restore_quick(&session.pair);
     return save_layout_changes();
+}
+
+static bool synchronize(Object actor, Object equipment)
+{
+    return synchronize_edit(actor,equipment,NULL);
 }
 
 #include "Stash.h"
 
-static void switch_wheel(Object actor, Object equipment)
+static bool switch_wheel(Object actor, Object equipment)
 {
     if (!stable_context(actor, equipment)) {
         feedback("Loadout locked", "Switch blocked by fixed loadout or player transition.\r\n");
-        return;
+        return false;
     }
     if (session.recovery) {
         bool touched = false;
@@ -191,24 +313,25 @@ static void switch_wheel(Object actor, Object equipment)
         if (resolve_bank(actor, original, &hints) &&
             assign_bank(actor, equipment, original, &hints, &touched)) {
             session.recovery = false;
+            restore_quick(&session.pair);
             publish_cards(&session.pair,false);
             feedback("Wheel restored", "The original wheel was restored.\r\n");
         } else feedback("Restore weapons in Inventory", "The original wheel still needs recovery.\r\n");
-        return;
+        return false;
     }
-    if (!synchronize(actor, equipment)) return;
+    if (!synchronize(actor, equipment)) return false;
     Loadout before;
-    if (!snapshot(actor, equipment, &before)) return;
+    if (!snapshot(actor, equipment, &before)) return false;
     WheelPair next = session.pair;
     unsigned target = next.active ^ 1;
     claim_equipped(&next,&before);
     int count = 0;
     Object *row = equipment_group(equipment, WEAPON_GROUP, &count);
-    if (!row || count != WHEEL_SLOTS) return;
+    if (!row || count != WHEEL_SLOTS) return false;
     for (int i = 0; i < count; ++i) {
         if (row[i] && (!owned_weapon(actor, row[i]) || item_index(equipment, row[i]) != i)) {
             feedback("Weapons are still loading", "Source weapon is pending native assignment.\r\n");
-            return;
+            return false;
         }
     }
     ItemHints destinations, restore;
@@ -218,24 +341,26 @@ static void switch_wheel(Object actor, Object equipment)
         claim_equipped(&next,&before);
         resolved=resolve_bank(actor,&next.page[target],&destinations);
     }
-    if (session.dirty) return;
+    if (session.dirty) return false;
     if (!resolved || !resolve_bank(actor, &before, &restore)) {
         feedback("A saved weapon is unavailable", "Could not resolve every carried weapon by instance ID.\r\n");
-        return;
+        return false;
     }
     unsigned source = next.active;
+    next.quick[source]=capture_quick(&next);
     next.active = target;
     if (!store_pair(&session.index, &next)) {
         feedback("Could not save wheel", "Could not persist both layouts. Switch cancelled.\r\n");
-        return;
+        return false;
     }
     publish_cards(&next,true);
     bool touched = false;
     if (assign_bank(actor, equipment, &next.page[target], &destinations, &touched)) {
         session.pair = next;
+        restore_quick(&next);
         publish_cards(&next,false);
         feedback(NULL, target ? "Switched to wheel II.\r\n" : "Switched to wheel I.\r\n");
-        return;
+        return true;
     }
     next.active = source;
     session.pair = next;
@@ -243,12 +368,14 @@ static void switch_wheel(Object actor, Object equipment)
     bool restored = !touched || (stable_context(actor, equipment) && resolve_bank(actor, &before, &restore) &&
                                  assign_bank(actor, equipment, &before, &restore, &touched));
     session.recovery = !restored;
+    if (restored && touched) restore_quick(&next);
     publish_cards(&next,!restored);
     if (!store_pair(&session.index, &next))
         write_mod_status("Could not persist the source-page indicator after a rejected switch.\r\n", TRUE);
     feedback(restored ? "Weapon change unavailable" : "Press again to restore wheel",
              restored ? "Native assignment declined. Source wheel retained.\r\n" :
                         "Incomplete native assignment. Retained both layouts for recovery.\r\n");
+    return false;
 }
 
 /* Called only on a fresh edge in the stock visible-wheel path. Apply on
@@ -264,7 +391,8 @@ static void apply_pending(Object equipment, BYTE group, bool holes)
         group != WEAPON_GROUP || !holes || !foreground()) return;
     Object ctrl = component(actor + 0xa0, game + 0x21e6c30);
     if (ctrl && ctrl == session.controller && *(uint64_t *)(ctrl+0x98) == session.opened &&
-        ctrl[0xd9] && !ctrl[0xa0]) switch_wheel(actor, equipment);
+        ctrl[0xd9] && !ctrl[0xa0] && switch_wheel(actor,equipment))
+        mouse_release_controller=session.pad ? NULL : ctrl;
 }
 
 static __attribute__((noinline)) void gather(Object equipment, Object out, BYTE group, bool holes)
@@ -281,6 +409,7 @@ static void on_button(Object ctrl, Object input)
 {
     uint64_t opened = *(uint64_t *)(ctrl+0x98);
     if (!input || opened == closed || ctrl[0xa0] || !foreground()) {
+        if (mouse_release_controller==ctrl) mouse_release_controller=NULL;
         session.opened = closed;
         pending = false;
         return;
@@ -298,6 +427,7 @@ static void on_button(Object ctrl, Object input)
     }
     Object sample = input + 0x4640;
     bool pad = !sample[0x1b8];
+    if ((fresh || pad) && mouse_release_controller==ctrl) mouse_release_controller=NULL;
     const Binding *button = &toggle[pad];
     bool down = held(sample, button);
     bool pressed = !fresh && pad == session.pad && !session.down && down;
@@ -352,6 +482,8 @@ static void wheel_button(Object ctrl, Object input)
 static void load_game(Object context)
 {
     InterlockedIncrement(&load_generation);
+    mouse_release_controller=NULL;
+    settling_selection=false;
     stock_load(context);
 }
 
@@ -360,7 +492,16 @@ static void load_game(Object context)
 
 static bool matching_sites(Object image)
 {
-    return picker_sites(image) && card_sites(image) && !memcmp(image+0x1226422, "\xe8\x69\xab\x00\x00\x33\xd2\x48\x8d\x8f\xb8\x00\x00\x00",14) &&
+    return picker_sites(image) && card_sites(image) &&
+           !memcmp(image+0x1225e40,"\x40\x53\x48\x83\xec\x20\x48\x8b\x99\xf0\x00\x00\x00",13) &&
+           !memcmp(image+0x122b238,"\x4c\x8b\x40\x60\x4c\x8b\x48\x58\x4d\x85\xc0\x49\x8b\xc1\x49\x0f\x45\xc0",18) &&
+           !memcmp(image+0x122b3d4,"\xe8\x67\xaa\xff\xff\x84\xc0\x75\x0a",9) &&
+           !memcmp(image+0x122b985,"\xe8\xe6\xf4\xff\xff",5) &&
+           !memcmp(image+0x15ae2f5,"\x48\x8b\x05\xc4\x9e\x3a\x07\x4c\x8b\x15\xcd\x9e\x3a\x07",14) &&
+           !memcmp(image+0x122ae70,"\x40\x53\x56\x57\x41\x57\x48\x83\xec\x48",10) &&
+           !memcmp(image+0x122b0fa,"\x49\x89\x47\x7c\x48\x8b\x44\x24\x70\x49\x89\x87\x84\x00\x00\x00",16) &&
+           !memcmp(image+0x1228029,"\x48\x89\x47\x74",4) &&
+           !memcmp(image+0x1226422, "\xe8\x69\xab\x00\x00\x33\xd2\x48\x8d\x8f\xb8\x00\x00\x00",14) &&
            !memcmp(image+0x120d5b0,"\x48\x89\x4c\x24\x08\x53\x55\x56\x41\x57",10) &&
            !memcmp(image+0x1226bd3, "\xe8\xc8\x12\x00\x00",5) &&
            !memcmp(image+0x1227ea0, "\x40\x56\x57\x48\x83\xec\x38",7) &&
@@ -394,6 +535,8 @@ static void start(void)
     const struct { int rva; void *replacement; void **original; } hooks[] = {
         {0x1230f90, (void *)gather, (void **)&stock_gather},
         {0x1227ea0, (void *)wheel_button, (void **)&stock_button},
+        {0x122ae70, (void *)update_selection, (void **)&stock_selection},
+        {0x1225e40, (void *)wield_check, (void **)&stock_wield_check},
         {0x134b340, (void *)load_game, (void **)&stock_load},
         {0x3985a0, (void *)map_picker, (void **)&stock_map},
         {0x15870a0, (void *)assign_picker, (void **)&stock_assign},
@@ -414,7 +557,7 @@ static void start(void)
         while (i < created && MH_QueueEnableHook(game+hooks[i].rva) == MH_OK) ++i;
         if (i == created && MH_ApplyQueued() == MH_OK) {
             ready = true;
-            report("Second Weapon Wheel 1.0.0 ready.\r\n");
+            report("Second Weapon Wheel 1.1.1 ready.\r\n");
             return;
         }
     }

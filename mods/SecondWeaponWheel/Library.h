@@ -2,8 +2,10 @@
 #include <shlobj.h>
 
 typedef struct { ItemId anchor; Loadout page[2]; DWORD active; } OldWheelPair;
-typedef struct { ItemId anchor; Loadout page[2]; DWORD active; Loadout old_second; } WheelPair;
+typedef struct { ItemId anchor; Loadout page[2]; DWORD active; Loadout old_second; PageQuickSwap quick[2]; } WheelPair;
 _Static_assert(sizeof(OldWheelPair)==offsetof(WheelPair,old_second),"v1 layout prefix");
+_Static_assert(offsetof(WheelPair,quick)==308,"v2 layout prefix");
+enum { LIBRARY_VERSION=3 };
 
 static bool contains_weapon(const Loadout *page,const ItemId *id)
 {
@@ -22,6 +24,16 @@ static bool clear_other_slots(Loadout *other,const Loadout *equipped)
         }
     }
     return changed;
+}
+
+static void prune_quick_picks(WheelPair *pair)
+{
+    for (int i=0;i<2;++i) {
+        PageQuickSwap *q=&pair->quick[i];
+        WeaponPick *picks[]={&q->marked,&q->previous,&q->current};
+        for (unsigned j=0;j<ARRAYSIZE(picks);++j)
+            if (!contains_weapon(&pair->page[i],&picks[j]->weapon)) *picks[j]=(WeaponPick){0};
+    }
 }
 
 /* An old native save may still have Wheel I's weapons equipped on II.
@@ -43,6 +55,7 @@ static void claim_equipped(WheelPair *pair,const Loadout *equipped)
 {
     pair->page[pair->active]=*equipped;
     clear_other_slots(&pair->page[pair->active^1],equipped);
+    prune_quick_picks(pair);
     forget_obsolete_signature(pair);
 }
 
@@ -131,7 +144,10 @@ static bool clear_stored(WheelPair *pair, const StoredItems *stored, const Depos
             changed=true;
         }
     }
-    if (changed) forget_obsolete_signature(pair);
+    if (changed) {
+        prune_quick_picks(pair);
+        forget_obsolete_signature(pair);
+    }
     return changed;
 }
 
@@ -140,6 +156,15 @@ static bool valid_pair(const WheelPair *p)
     if (p->active>1 || !valid_loadout(&p->page[0]) || !valid_loadout(&p->page[1])) return false;
     Loadout second=p->page[1];
     if (clear_other_slots(&second,&p->page[0])) return false;
+    for (int i=0;i<2;++i) {
+        const PageQuickSwap *q=&p->quick[i];
+        const WeaponPick *picks[]={&q->marked,&q->previous,&q->current};
+        for (unsigned j=0;j<ARRAYSIZE(picks);++j) {
+            const WeaponPick *pick=picks[j];
+            if (equal_id(&pick->weapon,&empty_id) ? pick->ammo!=0 :
+                pick->ammo<0 || pick->ammo>=MAX_AMMO_SLOTS || !contains_weapon(&p->page[i],&pick->weapon)) return false;
+        }
+    }
     return !memcmp(&p->old_second,&(Loadout){0},sizeof(Loadout)) ||
            (valid_loadout(&p->old_second) && valid_old_second(p));
 }
@@ -149,11 +174,11 @@ static bool read_library(HANDLE f)
     LARGE_INTEGER length;
     DWORD bytes=0, header[2];
     if (!GetFileSizeEx(f,&length) || !ReadFile(f,header,sizeof header,&bytes,NULL) ||
-        bytes!=sizeof header || (header[0]!=1 && header[0]!=2) || header[1]>PAIR_LIMIT) return false;
+        bytes!=sizeof header || !header[0] || header[0]>LIBRARY_VERSION || header[1]>PAIR_LIMIT) return false;
     bool legacy=header[0]==1;
-    DWORD stride=legacy ? sizeof(OldWheelPair) : sizeof(WheelPair);
+    DWORD stride=legacy ? sizeof(OldWheelPair) : header[0]==2 ? offsetof(WheelPair,quick) : sizeof(WheelPair);
     if (length.QuadPart!=sizeof header+header[1]*stride) return false;
-    library=(Library){.version=2,.count=header[1]};
+    library=(Library){.version=LIBRARY_VERSION,.count=header[1]};
     upgrade_pending=false;
     has_old_layouts=false;
     for (unsigned i=0;i<library.count;++i) {
@@ -179,13 +204,18 @@ static bool open_library(void)
     if (SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, local) != S_OK ||
         swprintf(dir, ARRAYSIZE(dir), L"%ls\\HFW Second Weapon Wheel", local) < 0 ||
         (!CreateDirectoryW(dir, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) ||
-        swprintf(library_path, ARRAYSIZE(library_path), L"%ls\\loadouts.bin", dir) < 0 ||
+        swprintf(library_path, ARRAYSIZE(library_path), L"%ls\\loadouts-v3.bin", dir) < 0 ||
         swprintf(lock_path, ARRAYSIZE(lock_path), L"%ls\\loadouts.lock", dir) < 0) return false;
     library_lock = CreateFileW(lock_path, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (library_lock == INVALID_HANDLE_VALUE) return false;
-    library.version = 2;
+    library.version = LIBRARY_VERSION;
     HANDLE f = CreateFileW(library_path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-    if (f == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_FILE_NOT_FOUND;
+    if (f == INVALID_HANDLE_VALUE) {
+        wchar_t prior[MAX_PATH];
+        if (GetLastError()!=ERROR_FILE_NOT_FOUND || swprintf(prior,ARRAYSIZE(prior),L"%ls\\loadouts.bin",dir)<0) return false;
+        f=CreateFileW(prior,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
+        if (f==INVALID_HANDLE_VALUE) return GetLastError()==ERROR_FILE_NOT_FOUND;
+    }
     bool ok=read_library(f);
     CloseHandle(f);
     return ok;
@@ -264,7 +294,7 @@ static bool store_pair(int *index, const WheelPair *p)
         /* The native save identifies the active page whenever layouts differ.
            An ordinary unchanged switch needs no write on the frame thread. */
         if (equal_id(&saved->anchor, &p->anchor) && !memcmp(saved->page, p->page, sizeof p->page) &&
-            !memcmp(&saved->old_second,&p->old_second,sizeof(Loadout)) &&
+            !memcmp(&saved->old_second,&p->old_second,sizeof(Loadout)) && !memcmp(saved->quick,p->quick,sizeof p->quick) &&
             memcmp(&p->page[0], &p->page[1], sizeof(Loadout))) {
             saved->active = p->active;
             return true;

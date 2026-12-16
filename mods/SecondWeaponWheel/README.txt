@@ -1,4 +1,4 @@
-Second Weapon Wheel 1.0.0
+Second Weapon Wheel 1.1.1
 Horizon Forbidden West Complete Edition for Windows | Steam 1.5.80.0
 
 Second Weapon Wheel adds six weapon slots on a second page of Aloy's weapon
@@ -21,12 +21,24 @@ Using the wheels
 4. During gameplay, hold the weapon wheel open and tap the same binding.
    I or II appears above the weapon portrait. Aim and release to select a
    weapon and ammo, or use the usual controls to craft or select a technique.
+   With the mouse, you can leave the cursor over the same slot when switching
+   pages. Releasing the wheel selects the weapon shown in the center.
 
 Switching pages in the picker changes the active equipped set immediately.
 Inventory and the carried side of the stash show one numeral and slot icon
 per assigned weapon. Two copies of a weapon can be assigned independently.
 Storing a weapon frees its slot. To use it again, retrieve it and assign it
 from Inventory.
+
+Quick Swap
+Enable the game's Quick Swap setting. On Wheel I, highlight a weapon and
+ammo type and use the game's Set Quick Swap control. Switch to Wheel II
+and mark a different choice. Close the wheel and tap the normal weapon
+wheel button to use the active page's Quick Swap. Marking the same choice
+again clears it on that page. With no mark, or when already using the
+marked choice, the game uses that wheel's previous weapon and ammo.
+Moving a weapon to another sector on the same wheel keeps its mark.
+Removing the weapon from that wheel clears its mark.
 
 Controls
 With the game closed, edit plugins\SecondWeaponWheel.ini. Under [Keyboard]
@@ -48,10 +60,13 @@ its old slots.
 
 Saves and troubleshooting
 The active equipped set is part of the normal game save. The mod stores
-both layouts in %LOCALAPPDATA%\HFW Second Weapon Wheel\loadouts.bin and
+both layouts and their Quick Swap choices in
+%LOCALAPPDATA%\HFW Second Weapon Wheel\loadouts-v3.bin and
 identifies each weapon by instance, including its upgrades and coils.
 Saves with the same equipped melee weapon and slot order can share layouts.
 A new spear or unrecognised layout can start a new pair.
+Version 1.1.0 imports loadouts.bin on first use and keeps that file for
+1.0.0. A downgrade uses the layouts from before the upgrade.
 
 Fixed challenge loadouts can temporarily block a switch. Heavy weapons use
 a separate game system. If a saved weapon is unavailable, check your bag

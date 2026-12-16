@@ -28,10 +28,24 @@ static bool bind_stash(Object actor,const Deposit *proof)
            get_pair(actor,equipment,proof);
 }
 
+static bool clear_session_stored(const StoredItems *stored,const Deposit *deposited)
+{
+    WheelPair next=session.pair;
+    if (!clear_stored(&next,stored,deposited)) return false;
+    unsigned page=next.active;
+    if (memcmp(&next.page[page],&session.pair.page[page],sizeof(Loadout))) {
+        next.quick[page]=capture_quick(&session.pair);
+        prune_quick_picks(&next);
+        restore_quick(&next);
+    }
+    session.pair=next;
+    return true;
+}
+
 static bool reconcile_stash(Object actor)
 {
     StoredItems stored=stored_items(actor);
-    bool changed=clear_stored(&session.pair,&stored,NULL);
+    bool changed=clear_session_stored(&stored,NULL);
     if (stored.count) session.checked_stash=true;
     free(stored.items);
     return (changed || session.dirty) && save_layout_changes();
@@ -60,7 +74,7 @@ static void drain_deposits(void)
     }
     if (!list) return;
     if (actor && bind_stash(actor,list)) {
-        if (clear_stored(&session.pair,NULL,list) || session.dirty) save_layout_changes();
+        if (clear_session_stored(NULL,list) || session.dirty) save_layout_changes();
         while (list) {
             Deposit *next=list->next;
             free(list);

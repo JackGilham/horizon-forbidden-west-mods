@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <shlobj.h>
 #undef NDEBUG
 #include <assert.h>
 #include <stdbool.h>
@@ -8,14 +9,24 @@ static HWND test_window(void) { return (HWND)(uintptr_t)1; }
 static DWORD test_pid(HWND w, DWORD *pid) { assert(w); *pid = GetCurrentProcessId(); return 1; }
 #define GetForegroundWindow test_window
 #define GetWindowThreadProcessId test_pid
+static wchar_t fixture_profile[MAX_PATH];
+static HRESULT fixture_folder(HWND window,int id,HANDLE token,DWORD flags,wchar_t *path)
+{
+    assert(!window && id==CSIDL_LOCAL_APPDATA && !token && flags==SHGFP_TYPE_CURRENT && fixture_profile[0]);
+    wcscpy(path,fixture_profile);
+    return S_OK;
+}
+#define SHGetFolderPathW fixture_folder
 #include "../SecondWeaponWheel/SecondWeaponWheel.c"
 
 static BYTE actor[0x200], player[0x200], ctrl[0x200], eq[0x100], inv[0x100], guard[0x80];
 static BYTE items[9][0xe0], resources[9][0xe0], handles[9][0x20], records[9][0x30];
+static BYTE wield[0x90], weapon_entities[9][8];
 static InventorySlot bag[9];
 static BYTE overflow[0xa0];
 static InventorySlot stash_slots[9];
 static BYTE groups[2][32];
+static BYTE profile[0x490], settings[0x130], settings_row[0x1d0];
 static Object slots[6], spear[1];
 static BYTE menu[0x210], inventory_menu[0x210], manager[0x4b00], sample[0x1e0], input[0x4900];
 static Object listeners[1], raw_links[2];
@@ -32,6 +43,7 @@ static Object get_component(Object from, Object type)
     if (type == game+0x21e3620) return overflow;
     if (type == game+0x21e7310) return eq;
     if (type == game+0x21e6c30) return ctrl;
+    if (type == game+0x21ff780) return wield;
     assert(type == game+0x21e4b70);
     return locked ? guard : NULL;
 }
@@ -470,7 +482,7 @@ static void verify_exclusive_upgrade(void)
     old.page[1].slot[2]=fixture_id(0);
     old.page[1].slot[3]=fixture_id(2);
     legacy_fixture(&old);
-    assert(upgrade_pending && has_old_layouts && library.version==2);
+    assert(upgrade_pending && has_old_layouts && library.version==LIBRARY_VERSION);
     assert(equal_id(&library.pairs[0].page[1].slot[2],&empty_id));
     assert(!memcmp(&library.pairs[0].old_second,&old.page[1],sizeof(Loadout)));
     ZeroMemory(slots,sizeof slots); slots[1]=items[1]; slots[2]=items[0]; slots[3]=items[2];
@@ -606,7 +618,7 @@ static void verify_image(const char *path)
     assert(!memcmp(img+0x15a859c,"\x48\x89\x8b\xf0\x00\x00\x00",7));
     /* Build each trampoline on a private image mapping. No hook is enabled
        and the fixture never calls into the mapped executable. */
-    const int sites[] = {0x1230f90,0x1227ea0,0x134b340,0x3985a0,0x15870a0,0x15416e0,0x15365e0,0x15383d0,0x1582330,0x120d5b0,0x384840};
+    const int sites[] = {0x1230f90,0x1227ea0,0x122ae70,0x1225e40,0x134b340,0x3985a0,0x15870a0,0x15416e0,0x15365e0,0x15383d0,0x1582330,0x120d5b0,0x384840};
     assert(MH_Initialize()==MH_OK);
     for (unsigned i=0; i<ARRAYSIZE(sites); ++i) {
         void *trampoline = NULL;
@@ -619,8 +631,12 @@ static void verify_image(const char *path)
 
 static void setup(void)
 {
-    game = VirtualAlloc(NULL, 0x2400000, MEM_RESERVE, PAGE_NOACCESS);
+    game = VirtualAlloc(NULL, 0x8960000, MEM_RESERVE, PAGE_NOACCESS);
     assert(game && VirtualAlloc(game+0x19ab000, 4096, MEM_COMMIT, PAGE_READWRITE));
+    assert(VirtualAlloc(game+0x8958000,4096,MEM_COMMIT,PAGE_READWRITE));
+    set_ref(game,0x89581c0,profile); set_ref(game,0x89581d0,settings);
+    *(int *)(settings+0x110)=*(int *)(settings+0x114)=1;
+    set_ref(settings,0x118,settings_row); settings_row[0x180]=1;
     set_ref(game+0x19abc38, 0x90, (void *)choose_sector);
     set_ref(player,0x48,actor); set_ref(ctrl,0x48,actor); set_ref(eq,0x48,actor);
     set_ref(eq,0x50,groups); *(int *)(eq+0x5c) = 2;
@@ -651,7 +667,8 @@ static void setup(void)
     raw_links[0]=sample; set_ref(manager,0x38d0,raw_links); sample[0x1b8]=1;
     stock_map=raw_map; has_picker_focus=focused; refresh_slots=draw; make_string=str_new; release_string=str_drop;
     model_child=child_node; model_text=put_text; stock_assign=confirm; stock_unassign=unassign;
-    library.version=2; ready=true;
+    memset(ctrl+MARKED_PICK,0xff,sizeof(NativePick)*3);
+    library.version=LIBRARY_VERSION; ready=true;
     wchar_t tmp[MAX_PATH];
     assert(GetTempPathW(ARRAYSIZE(tmp),tmp));
     assert(swprintf(library_path,ARRAYSIZE(library_path),L"%lssecond-wheel-fixture-%lu.bin",tmp,GetCurrentProcessId()) > 0);
@@ -667,6 +684,189 @@ static void click(bool pad)
     unsigned active=session.pair.active;
     map_picker(manager); assert(!observed_button && active==session.pair.active);
     sample[0x20+code]=0; map_picker(manager);
+}
+
+static NativePick wielded;
+static void set_pick(int offset,int sector,int ammo)
+{
+    NativePick pick={sector,ammo};
+    memcpy(ctrl+offset,&pick,sizeof pick);
+}
+
+static void check_pick(int offset,int sector,int ammo,int line)
+{
+    NativePick expected={sector,ammo};
+    NativePick actual;
+    memcpy(&actual,ctrl+offset,sizeof actual);
+    if (memcmp(&actual,&expected,sizeof expected))
+        fprintf(stderr,"Quick Swap check at line %d, field %x: expected %d/%d, got %d/%d\n",
+                line,offset,sector,ammo,actual.sector,actual.ammo);
+    assert(!memcmp(ctrl+offset,&expected,sizeof expected));
+}
+#define expect_pick(offset,sector,ammo) check_pick(offset,sector,ammo,__LINE__)
+
+/* Stock 0x122ae70 copies current to previous on either a weapon or ammo
+   change. An unspawned weapon can temporarily measure as sector -1. */
+static void measure_wielded(Object controller)
+{
+    assert(controller==ctrl);
+    if (memcmp(ctrl+CURRENT_PICK,&wielded,sizeof wielded)) {
+        memcpy(ctrl+PREVIOUS_PICK,ctrl+CURRENT_PICK,sizeof wielded);
+        memcpy(ctrl+CURRENT_PICK,&wielded,sizeof wielded);
+    }
+}
+
+static void observe_wielded(int sector,int ammo)
+{
+    wielded=(NativePick){sector,ammo};
+    update_selection(ctrl);
+}
+
+static void verify_independent_quick_swap(void)
+{
+    memset(stash_slots,0,sizeof stash_slots);
+    ((InventoryMap *)(overflow+0x58))->used=0;
+    ((InventoryMap *)(inv+0x60))->used=9;
+    for (int i=0;i<9;++i) bag[i].hash=i+1;
+    memset(slots,0,sizeof slots);
+    slots[1]=items[3]; slots[4]=items[4]; /* II is the native saved page. */
+    WheelPair pair={.anchor=melee_anchor(actor,eq),.active=1};
+    assert(snapshot(actor,eq,&pair.page[1]));
+    pair.page[0].slot[1]=fixture_id(0); pair.page[0].slot[4]=fixture_id(1);
+    FILE *v2=_wfopen(library_path,L"wb");
+    DWORD header[]={2,1};
+    assert(v2 && fwrite(header,sizeof header,1,v2)==1 && fwrite(&pair,offsetof(WheelPair,quick),1,v2)==1);
+    assert(fclose(v2)==0); load_fixture();
+    ++load_generation; player_context(ctrl,actor,eq);
+    stock_selection=measure_wielded;
+    set_pick(MARKED_PICK,1,2); set_pick(PREVIOUS_PICK,4,1); set_pick(CURRENT_PICK,1,0);
+    assert(synchronize(actor,eq) && session.pair.active==1);
+    switch_wheel(actor,eq); assert(session.pair.active==0);
+    expect_pick(MARKED_PICK,-1,-1); expect_pick(PREVIOUS_PICK,-1,-1);
+    /* Rapid Inventory page flips before a native wield update cannot adopt
+       the stale numeric sectors as this page's target or fallback. */
+    switch_wheel(actor,eq); expect_pick(MARKED_PICK,1,2); expect_pick(PREVIOUS_PICK,4,1);
+    observe_wielded(-1,0); assert(settling_selection);
+    observe_wielded(1,0); assert(!settling_selection); expect_pick(PREVIOUS_PICK,4,1);
+    switch_wheel(actor,eq); observe_wielded(1,0); expect_pick(PREVIOUS_PICK,-1,-1);
+    set_pick(MARKED_PICK,4,0); observe_wielded(1,1); expect_pick(PREVIOUS_PICK,1,0);
+    switch_wheel(actor,eq); expect_pick(MARKED_PICK,1,2);
+    observe_wielded(4,0); expect_pick(PREVIOUS_PICK,4,1);
+    /* Returning to I with the identical raw current (same sector/ammo,
+       different instance) must still reconcile the page immediately. */
+    switch_wheel(actor,eq); observe_wielded(4,0);
+    assert(!settling_selection); expect_pick(MARKED_PICK,4,0); expect_pick(PREVIOUS_PICK,1,0);
+    observe_wielded(4,1); expect_pick(PREVIOUS_PICK,4,0);
+    /* Reorder the marked and wielded item with another occupied slot. */
+    set_ref(menu,0x198,items[1]+0x28); *(int *)(menu+0xf8)=1; assign_picker(menu);
+    expect_pick(MARKED_PICK,1,0); observe_wielded(1,1); expect_pick(PREVIOUS_PICK,1,0);
+    switch_wheel(actor,eq); observe_wielded(4,0);
+    set_pick(MARKED_PICK,-1,-1); /* Native player unmarks II only. */
+    force_failure=true; switch_wheel(actor,eq);
+    assert(session.pair.active==1 && !session.recovery); expect_pick(MARKED_PICK,-1,-1);
+    switch_wheel(actor,eq); expect_pick(MARKED_PICK,1,0);
+    load_fixture(); ++load_generation; player_context(ctrl,actor,eq);
+    assert(get_pair(actor,eq,NULL) && !session.pair.active);
+    switch_wheel(actor,eq); expect_pick(MARKED_PICK,-1,-1);
+    /* Taking I's marked weapon onto II clears its former mark permanently. */
+    set_ref(menu,0x198,items[1]+0x28); *(int *)(menu+0xf8)=2; assign_picker(menu);
+    switch_wheel(actor,eq); expect_pick(MARKED_PICK,-1,-1);
+    switch_wheel(actor,eq); set_pick(MARKED_PICK,2,1);
+    Object ref=items[1]; assert(deposit_weapon(overflow,&ref,1));
+    expect_pick(MARKED_PICK,-1,-1);
+    withdraw_fixture(1);
+    set_ref(menu,0x198,items[5]+0x28); *(int *)(menu+0xf8)=2; assign_picker(menu);
+    expect_pick(MARKED_PICK,-1,-1);
+    set_pick(MARKED_PICK,2,0);
+    switch_wheel(actor,eq); settings_row[0x180]=0;
+    switch_wheel(actor,eq); expect_pick(MARKED_PICK,-1,-1);
+    settings_row[0x180]=1;
+    assert(quick_swap_enabled());
+    *(int *)(profile+0x488)=1; assert(!quick_swap_enabled()); *(int *)(profile+0x488)=0;
+    WheelPair corrupt=session.pair;
+    corrupt.quick[1].marked=(WeaponPick){fixture_id(5),INT_MAX};
+    assert(!valid_pair(&corrupt));
+}
+
+static void verify_profile_upgrade(void)
+{
+    wchar_t tmp[MAX_PATH],dir[MAX_PATH],old_path[MAX_PATH],lock_path[MAX_PATH];
+    assert(GetTempPathW(ARRAYSIZE(tmp),tmp));
+    assert(swprintf(fixture_profile,ARRAYSIZE(fixture_profile),L"%lswheel-profile-%lu",tmp,GetCurrentProcessId())>0);
+    assert(CreateDirectoryW(fixture_profile,NULL));
+    assert(swprintf(dir,ARRAYSIZE(dir),L"%ls\\HFW Second Weapon Wheel",fixture_profile)>0 && CreateDirectoryW(dir,NULL));
+    assert(swprintf(old_path,ARRAYSIZE(old_path),L"%ls\\loadouts.bin",dir)>0);
+    assert(swprintf(lock_path,ARRAYSIZE(lock_path),L"%ls\\loadouts.lock",dir)>0);
+    WheelPair legacy={0};
+    legacy.page[0].slot[2]=fixture_id(1);
+    DWORD header[]={2,1};
+    FILE *file=_wfopen(old_path,L"wb");
+    assert(file && fwrite(header,sizeof header,1,file)==1 && fwrite(&legacy,offsetof(WheelPair,quick),1,file)==1);
+    assert(fclose(file)==0 && open_library() && library.count==1);
+    WheelPair updated=library.pairs[0];
+    updated.quick[0].marked=(WeaponPick){fixture_id(1),1};
+    int index=0;
+    assert(store_pair(&index,&updated) && CloseHandle(library_lock));
+    assert(open_library() && !memcmp(&library.pairs[0],&updated,sizeof updated));
+    assert(CloseHandle(library_lock));
+    file=_wfopen(old_path,L"rb");
+    DWORD original_header[2]; BYTE original_record[offsetof(WheelPair,quick)];
+    assert(file && fread(original_header,sizeof original_header,1,file)==1 && !memcmp(original_header,header,sizeof header));
+    assert(fread(original_record,sizeof original_record,1,file)==1 && !memcmp(original_record,&legacy,sizeof original_record));
+    assert(fgetc(file)==EOF && fclose(file)==0);
+    assert(DeleteFileW(library_path) && DeleteFileW(old_path) && DeleteFileW(lock_path));
+    assert(RemoveDirectoryW(dir) && RemoveDirectoryW(fixture_profile));
+}
+
+static void verify_stationary_mouse_release(void)
+{
+    /* Same numeric current and hover, different instances at four o'clock.
+       The game can already have a different fallback weapon in hand. */
+    const int sector=2;
+    ++load_generation;
+    player_context(ctrl,actor,eq);
+    memset(slots,0,sizeof slots);
+    slots[sector]=items[0];
+    session.pair=(WheelPair){.anchor=melee_anchor(actor,eq)};
+    assert(snapshot(actor,eq,&session.pair.page[0]));
+    session.pair.page[1].slot[sector]=fixture_id(1);
+    session.pair.page[1].slot[0]=fixture_id(2);
+    session.index=-1; session.bound=true; session.checked_stash=true;
+    session.opened=333; *(uint64_t *)(ctrl+0x98)=session.opened; ctrl[0xd9]=1;
+    settings_row[0x180]=0;
+    set_pick(CURRENT_PICK,sector,0); set_pick(0x8c,sector,0);
+    for (int i=0;i<3;++i) set_ref(items[i],0x88,weapon_entities[i]);
+    pending=true;
+    apply_pending(eq,WEAPON_GROUP,true);
+    assert(session.pair.active==1 && mouse_release_controller==ctrl && slots[sector]==items[1]);
+    Object entities[WHEEL_SLOTS]={0};
+    entities[sector]=weapon_entities[1]; entities[0]=weapon_entities[2];
+    set_ref(ctrl,0xc0,entities); *(int *)(ctrl+0xb8)=*(int *)(ctrl+0xbc)=WHEEL_SLOTS;
+    set_ref(wield,0x58,weapon_entities[2]);
+    assert(!needs_mouse_release(ctrl,game+0x122b3d9));
+    /* Native sets the closed timestamp before action 6. It can take this
+       path on the first destination update, without another hover callback. */
+    *(uint64_t *)(ctrl+0x98)=closed;
+    expect_pick(CURRENT_PICK,sector,0); expect_pick(0x8c,sector,0);
+    finish_mouse_release(ctrl,game+0x122d73d);
+    assert(needs_mouse_release(ctrl,game+0x122b3d9));
+    assert(!needs_mouse_release(ctrl,game+0x122b284)); /* native quick tap */
+    set_ref(wield,0x60,weapon_entities[1]); assert(!needs_mouse_release(ctrl,game+0x122b3d9));
+    set_ref(wield,0x58,weapon_entities[1]); set_ref(wield,0x60,weapon_entities[2]);
+    assert(needs_mouse_release(ctrl,game+0x122b3d9)); /* pending takes precedence */
+    entities[sector]=weapon_entities[0]; assert(!needs_mouse_release(ctrl,game+0x122b3d9));
+    entities[sector]=NULL; assert(!needs_mouse_release(ctrl,game+0x122b3d9));
+    entities[sector]=weapon_entities[1];
+    locked=true; assert(!needs_mouse_release(ctrl,game+0x122b3d9)); locked=false;
+    ++load_generation; assert(!needs_mouse_release(ctrl,game+0x122b3d9)); --load_generation;
+    finish_mouse_release(ctrl,game+0x122b98a);
+    assert(!mouse_release_controller && !needs_mouse_release(ctrl,game+0x122b3d9));
+    session.opened=334; *(uint64_t *)(ctrl+0x98)=session.opened; session.pad=true;
+    pending=true; apply_pending(eq,WEAPON_GROUP,true);
+    assert(!session.pair.active && !mouse_release_controller);
+    assert(switch_wheel(actor,eq) && !mouse_release_controller); /* inventory path */
+    set_ref(ctrl,0xc0,NULL); set_ref(wield,0x60,NULL); set_ref(wield,0x58,NULL);
+    settings_row[0x180]=1;
 }
 
 int main(int argc, char **argv)
@@ -734,6 +934,9 @@ int main(int argc, char **argv)
     verify_grid();
     verify_exclusive_upgrade();
     verify_stash_deposits();
+    verify_independent_quick_swap();
+    verify_stationary_mouse_release();
     assert(DeleteFileW(library_path));
-    puts("Passed Steam hook sites, bindings, loadouts, recovery, HUD, cards, stash transfers, exclusive slots, same-type copies, withdrawal and 0.1.4 migration.");
+    verify_profile_upgrade();
+    puts("Passed Steam hook sites, bindings, loadouts, stationary mouse release, recovery, HUD, cards, stash transfers, per-wheel Quick Swap and migrations.");
 }
