@@ -98,7 +98,7 @@ static void paint(void)
 
 static void cancel_session(void)
 {
-    if (session.open) release_page_icons();
+    if (session.open) release_page_details();
     session.open = false;
     session.focus = false;
     outfits.count = 0;
@@ -379,7 +379,9 @@ __attribute__((naked)) static void dispatch_action(Object controller __attribute
 
 static bool matching_sites(Object image)
 {
-    return !memcmp(image+0x143d280,"\x40\x53\x48\x83\xec\x20\x48\x8b\x05\x93\xe6\xba\x00",13) &&
+    return !memcmp(image+0x1441100,"\xc5\xfa\x10\x0a\xc5\xf8\x2e\x89\x40\x02\x00\x00",12) &&
+           !memcmp(image+0x143e8d0,"\xc5\xfa\x10\x0a\xc5\xf8\x2e\x89\x78\x01\x00\x00",12) &&
+           !memcmp(image+0x143d280,"\x40\x53\x48\x83\xec\x20\x48\x8b\x05\x93\xe6\xba\x00",13) &&
            !memcmp(image+0x122bd30,"\x48\x8b\xc4\x55\x57\x41\x55\x41\x56",9) &&
            !memcmp(image+0x122be07,"\xe8\x74\x86\x13\x00",5) &&
            !memcmp(image+0x122c0c3,"\x48\x8b\x92\xb8\x00\x00\x00",7) &&
@@ -425,6 +427,8 @@ static void start(void)
     add_child = (void *)(game+0x1447360);
     visible = (void *)(game+0x143ad30);
     set_text = (void *)(game+0x1441090);
+    set_text_box = (void *)(game+0x1441100);
+    set_image_box = (void *)(game+0x143e8d0);
     make_string = (void *)(game+0x107750);
     set_texture = (void *)(game+0x143e940);
     layout_text = (void *)(game+0x1441810);
@@ -443,7 +447,7 @@ static void start(void)
     if (MH_CreateHook(hover,(void *)update_hover,(void **)&stock_hover) == MH_OK) {
         if (MH_CreateHook(action,(void *)dispatch_action,(void **)&stock_action) == MH_OK) {
             if (MH_QueueEnableHook(hover) == MH_OK && MH_QueueEnableHook(action) == MH_OK && MH_ApplyQueued() == MH_OK) {
-                report("Outfit Wheel 1.1.0 ready.");
+                report("Outfit Wheel 1.1.1 ready.");
                 return;
             }
             MH_RemoveHook(action);

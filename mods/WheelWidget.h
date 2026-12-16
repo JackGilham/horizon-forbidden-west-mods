@@ -10,8 +10,8 @@ static void retain_in(Object dest, size_t offset, Object src)
 }
 
 enum { GROUP_TYPE = 0x22194f0, IMAGE_TYPE = 0x2217080, TEXT_TYPE = 0x22167d0 };
-enum WidgetLayout { FIXED_BOX, COPY_IMAGE_FLIPS, TRUNCATE_TEXT, MEASURE_TEXT, FLIP_IMAGE_HORIZONTAL };
-enum { HUD_TEXT_UNCLIPPED = 0, HUD_TEXT_AUTO_SIZE = 1, HUD_TEXT_AUTO_SIZE_TRUNCATE = 6 };
+enum WidgetLayout { FIXED_BOX, COPY_IMAGE_FLIPS, TRUNCATE_TEXT, MEASURE_TEXT, FLIP_IMAGE_HORIZONTAL, WRAP_TEXT };
+enum { HUD_TEXT_UNCLIPPED = 0, HUD_TEXT_AUTO_SIZE = 1, HUD_TEXT_WRAP_AUTO_SIZE = 3, HUD_TEXT_AUTO_SIZE_TRUNCATE = 6 };
 
 static inline Object wheel_widget(const BYTE prefix[15], Object parent, BYTE id, int type, Object donor, float x, float y,
                      int width, int height, float rotation, enum WidgetLayout layout)
@@ -52,9 +52,11 @@ static inline Object wheel_widget(const BYTE prefix[15], Object parent, BYTE id,
     }
     /* Inline images keep their pixel width as the font shrinks. The engine's
        AutoFitTextSize loop has no lower bound when a glyph exceeds its box. */
-    if (type == TEXT_TYPE)
+    if (type == TEXT_TYPE) {
         *(int *)(cfg+0xc8) = layout == MEASURE_TEXT ? HUD_TEXT_AUTO_SIZE :
                              layout == TRUNCATE_TEXT ? HUD_TEXT_AUTO_SIZE_TRUNCATE : HUD_TEXT_UNCLIPPED;
+        if (layout == WRAP_TEXT) *(int *)(cfg+0xc8) = HUD_TEXT_WRAP_AUTO_SIZE;
+    }
     Object child = add_child(parent, cfg);
     release(cfg);
     return child;

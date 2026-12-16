@@ -20,6 +20,8 @@ static bool (*set_text)(Object, char **);
 static void (*make_string)(char **, const char *);
 static void (*set_texture)(Object, Object);
 static void (*layout_text)(Object), (*resize_text)(Object);
+static void (*set_text_box)(Object, const float *);
+static void (*set_image_box)(Object, const float *);
 static int (*style_font_size)(Object);
 static float *(*hud_position)(Object, float *, bool);
 static Object (*find_child)(Object, Object);
@@ -40,13 +42,17 @@ static WheelHud hud;
 static ItemId retry_owner;
 static ULONGLONG retry_after;
 
-static void release_page_icons(void)
+static void release_page_details(void)
 {
     for (int i = 0; i < SECTORS; ++i) {
         OutfitDetails *d = &hud.details[i];
-        for (int j = 0; j < d->skills; ++j)
+        for (int j = 0; j < d->weaves; ++j)
+            if (d->weave[j].name) release_string(&d->weave[j].name);
+        for (int j = 0; j < d->skills; ++j) {
+            release_string(&d->skill[j].name);
             if (d->skill[j].icon) release(d->skill[j].icon);
-        d->skills = 0;
+        }
+        d->weaves = d->skills = 0;
     }
 }
 
@@ -94,7 +100,7 @@ static bool attach_hud(Object controller, bool *rebuilt)
     retry_after = now + 500;
 
     *rebuilt = true;
-    release_page_icons();
+    release_page_details();
     hud = (WheelHud){0};
     /* The top sector reaches half its height beyond its centre. Keep that
        visual radius separate from the more generous mouse hit margin. */
@@ -142,11 +148,11 @@ static bool attach_hud(Object controller, bool *rebuilt)
         hud.diamonds[i] = widget(group, 55+i, IMAGE_TYPE, ref_at(config,0x238), 0,10,16,16,0,FIXED_BOX);
     for (int i = 0; i < MAX_WEAVES; ++i) {
         hud.weaves[i] = widget(group, 55+MAX_DIAMONDS+i, IMAGE_TYPE, ref_at(config,0x198), 0,0,16,16,0,FIXED_BOX);
-        hud.weave_name[i] = widget(group, 75+i, TEXT_TYPE, subtitle, 0,0,180,30,0,MEASURE_TEXT);
+        hud.weave_name[i] = widget(group, 75+i, TEXT_TYPE, subtitle, 0,0,210,0,0,WRAP_TEXT);
     }
     for (int i = 0; i < MAX_SKILLS; ++i) {
         hud.skill_icon[i] = widget(group, 81+i, IMAGE_TYPE, base, 0,0,26,26,0,FIXED_BOX);
-        hud.skill_name[i] = widget(group, 87+i, TEXT_TYPE, subtitle, 0,0,171,30,0,MEASURE_TEXT);
+        hud.skill_name[i] = widget(group, 87+i, TEXT_TYPE, subtitle, 0,0,190,0,0,WRAP_TEXT);
     }
     if (!hud.title || !hud.category || !hud.prompt || !hud.pages) return false;
     hud.title_font = *(int *)(hud.title+0x248);
@@ -175,16 +181,15 @@ static void paint_page(const OutfitList *list, const Wardrobe *w, int page)
     Object manager = ref_at(game,0x8983150);
     Object settings = manager ? ref_at(manager,0x1c0) : NULL;
     Object palette = settings ? ref_at(settings,0) : NULL;
+    /* Refresh the language/accessibility size whenever the wheel opens. */
+    hud.title_font = scaled_pixels(style_font_size(ref_at(ref_at(hud.title,0x28),0xb8)));
+    hud.category_font = scaled_pixels(style_font_size(ref_at(ref_at(hud.category,0x28),0xb8)));
     if (wheel_size != 1.0f) {
-        /* The game can refresh text styles between wheel opens. Read the native
-           language/accessibility size rather than rescaling a previously fitted label. */
-        hud.title_font = scaled_pixels(style_font_size(ref_at(ref_at(hud.title,0x28),0xb8)));
-        hud.category_font = scaled_pixels(style_font_size(ref_at(ref_at(hud.category,0x28),0xb8)));
         set_font_size(hud.prompt,hud.title_font);
         set_font_size(hud.pages,hud.title_font);
     }
     hud.detail_slot = -2;
-    release_page_icons();
+    release_page_details();
     for (int i = 0; i < SECTORS; ++i) {
         int index = page * SECTORS + i;
         Object tex = NULL;
@@ -242,35 +247,156 @@ static void place(Object element, float x, float y)
     }
 }
 
-static void fit_label(Object element, const char *text, int natural, int limit);
+typedef struct {
+    Object name, icon;
+    float icon_size, gap, width, height;
+} DetailCell;
 
-static void paint_skills(const OutfitDetails *d)
+/* The stock technique name uses WordWrapAutoSize. The requested width and
+   the resulting ink bounds are separate. Recompute even when only the box
+   changed (SetText skips a repeated string). All layout below uses 100% units. */
+static void measure_cell(DetailCell *cell, float width)
 {
-    float widths[MAX_SKILLS] = {0}, columns[2] = {0};
+    float prefix = cell->icon ? cell->icon_size + cell->gap : 0;
+    float box[] = {fmaxf(1,floorf((width-prefix)*wheel_size)),0};
+    if (*(float *)(cell->name+0x240) != box[0]) {
+        set_text_box(cell->name,box);
+        /* The setter invokes the HUDText layout through its size-changed method. */
+        resize_text(cell->name);
+    }
+    cell->width = prefix + *(float *)(cell->name+0x20)/wheel_size;
+    cell->height = fmaxf(cell->icon ? cell->icon_size : 0,*(float *)(cell->name+0x24)/wheel_size);
+}
+
+static void place_cell(const DetailCell *cell, float left, float y)
+{
+    if (cell->icon) {
+        place(cell->icon,left+cell->icon_size/2,y);
+        left += cell->icon_size+cell->gap;
+    }
+    place(cell->name,left+*(float *)(cell->name+0x20)/(2*wheel_size),y);
+}
+
+typedef struct { float left, right, bottom; } FooterBounds;
+
+static FooterBounds footer_bounds(void)
+{
+    FooterBounds bounds = {-230,230,INFINITY};
+    Object outer = ref_at(hud.manager,0x1c0), tree = ref_at(hud.manager,0x1f0);
+    Object cfg = outer ? ref_at(outer,0x28) : NULL;
+    Object frame = tree && cfg ? find_child(tree,cfg) : NULL;
+    if (!frame) return bounds;
+    _Alignas(16) float origin[4], wheel[4];
+    hud_position(frame,origin,false);
+    hud_position(hud.root,wheel,false);
+    float left = (origin[0]-wheel[0])/wheel_size;
+    float top = (origin[1]-wheel[1])/wheel_size;
+    float right = left + *(float *)(frame+0x20)/wheel_size;
+    float bottom = top + *(float *)(frame+0x24)/wheel_size;
+    if (isfinite(left) && isfinite(right) && right > 0 && left < 0) {
+        bounds.left = fmaxf(bounds.left,left+4);
+        bounds.right = fminf(bounds.right,right-4);
+    }
+    if (isfinite(bottom)) bounds.bottom = bottom-4;
+    return bounds;
+}
+
+/* Short entries share a row. Give a long name the whole row first; when
+   vertical space is tight, wrap neighbours into columns if this saves height. */
+static bool place_footer(DetailCell *cells, int count, int weaves, FooterBounds bounds, bool compact)
+{
+    float width = bounds.right-bounds.left, top = 241, gap = compact ? 6 : 16;
+    bool fits = true;
+    for (int i = 0; i < count; ) {
+        DetailCell *a = &cells[i++];
+        measure_cell(a,width);
+        DetailCell *b = i < count && i != weaves ? &cells[i] : NULL;
+        if (b) {
+            measure_cell(b,width);
+            if (a->width+gap+b->width > width && compact) {
+                float stacked = a->height+b->height+2;
+                float half = (width-gap)/2;
+                float first = half + fmaxf(0,half-b->width) - fmaxf(0,half-a->width);
+                measure_cell(a,first);
+                measure_cell(b,width-gap-first);
+                if (fmaxf(a->height,b->height) > stacked || a->width+gap+b->width > width+0.01f) {
+                    measure_cell(a,width);
+                    b = NULL;
+                }
+            } else if (a->width+gap+b->width > width) b = NULL;
+        }
+        float row_width = a->width + (b ? gap+b->width : 0);
+        if (row_width > width+0.01f) fits = false;
+        float height = b ? fmaxf(a->height,b->height) : a->height;
+        float left = bounds.left+(width-row_width)/2;
+        place_cell(a,left,top+height/2);
+        if (b) { place_cell(b,left+a->width+gap,top+height/2); ++i; }
+        top += height + (compact ? 2 : 4);
+    }
+    return fits && top-(compact ? 2 : 4) <= bounds.bottom;
+}
+
+static float detail_icon_size(Object icon, float factor)
+{
+    int original = *(int *)(ref_at(icon,0x28)+0x50);
+    float size = fmaxf(1,roundf(original*factor));
+    if (*(float *)(icon+0x20) != size || *(float *)(icon+0x24) != size) {
+        float box[] = {size,size};
+        set_image_box(icon,box);
+    }
+    return size/wheel_size;
+}
+
+static void footer_font(DetailCell *cells, int count, int font)
+{
+    for (int i = 0; i < count; ++i) {
+        set_font_size(cells[i].name,font);
+        if (cells[i].icon) cells[i].icon_size = detail_icon_size(cells[i].icon,(float)font/hud.category_font);
+    }
+}
+
+static void paint_footer(DetailCell *cells, int count, int overflow)
+{
+    FooterBounds bounds = footer_bounds();
+    if (place_footer(cells,count,overflow,bounds,false) ||
+        place_footer(cells,count,overflow,bounds,true)) return;
+
+    /* A dense footer can exhaust the viewport even with wrapping. Keep all
+       names and fit the block at a common size, including its icons. */
+    int low = 1, high = hud.category_font-1;
+    while (low < high) {
+        int font = low+(high-low+1)/2;
+        footer_font(cells,count,font);
+        if (place_footer(cells,count,overflow,bounds,true)) low = font;
+        else high = font-1;
+    }
+    if (hud.category_font > 1) {
+        footer_font(cells,count,low);
+        place_footer(cells,count,overflow,bounds,true);
+    }
+}
+
+static void add_skills_to_footer(const OutfitDetails *d, DetailCell *cells, int *count)
+{
     for (int i = 0; i < MAX_SKILLS; ++i) {
         Object name = hud.skill_name[i], icon = hud.skill_icon[i];
         bool has = i < d->skills && name;
         bool image = has && icon && d->skill[i].icon;
         if (has) {
-            char line[160];
-            snprintf(line,sizeof line,"+%d   %s",d->skill[i].rank,d->skill[i].name);
-            fit_label(name,line,hud.category_font,scaled_pixels(171));
-            /* place() takes original layout units; measured text is already scaled. */
-            widths[i] = *(float *)(name+0x20) / wheel_size;
-            columns[i%2] = fmaxf(columns[i%2],widths[i]+30);
+            const OutfitSkill *skill = &d->skill[i];
+            char local[256];
+            size_t size = strlen(skill->name)+16;
+            char *line = size <= sizeof local ? local : malloc(size);
+            if (line) snprintf(line,size,"+%d   %s",skill->rank,skill->name);
+            set_font_size(name,hud.category_font);
+            label(name,line ? line : skill->name);
+            if (line != local) free(line);
+            cells[(*count)++] = (DetailCell){.name=name,.icon=image ? icon : NULL,
+                .icon_size=image ? detail_icon_size(icon,1) : 0,.gap=4};
         }
         if (image) set_texture(icon,d->skill[i].icon);
         if (icon) visible(icon,image,0);
         if (name) visible(name,has,0);
-    }
-    float left = -(columns[0] + (columns[1] ? 16+columns[1] : 0))*0.5f;
-    if (hud.skill_divider) visible(hud.skill_divider,columns[0] > 0 || columns[1] > 0,0);
-    for (int i = 0; i < d->skills; ++i) {
-        if (!hud.skill_name[i]) continue;
-        float x = left + (i%2 ? columns[0]+16 : 0);
-        float y = 254 + (i/2)*25;
-        if (hud.skill_icon[i]) place(hud.skill_icon[i],x+13,y);
-        place(hud.skill_name[i],x+30+widths[i]/2,y);
     }
 }
 
@@ -293,8 +419,7 @@ static void paint_detail_icons(int slot)
     int upgrades = d->upgrades, sockets = d->weaves;
     int named = 0;
     for (int i = 0; i < sockets; ++i)
-        if (*d->weave[i].name && hud.weave_name[i]) ++named;
-    if (hud.weave_divider) visible(hud.weave_divider,named > 0,0);
+        if (d->weave[i].name && *d->weave[i].name && hud.weave_name[i]) ++named;
     int compact = sockets-named;
     float first_width = upgrades ? 16 + (upgrades-1)*17 : 0;
     float second_width = compact ? 16 + (compact-1)*15 : 0;
@@ -312,36 +437,45 @@ static void paint_detail_icons(int slot)
         visible(icon,i < upgrades && texture,0);
     }
     x += first_width+gap;
-    int named_index = 0;
+    DetailCell footer[MAX_WEAVES+MAX_SKILLS];
+    int count = 0;
+    float top = 25;
+    Object weave_texture = ref_at(hud.config,0x1b0);
     for (int i = 0; i < MAX_WEAVES; ++i) {
         Object icon = hud.weaves[i], name = hud.weave_name[i];
-        bool show_name = i < sockets && *d->weave[i].name && name;
-        float icon_x = x, y = 10;
+        bool show_name = i < sockets && d->weave[i].name && *d->weave[i].name && name;
         int grade = d->weave[i].grade;
+        float size = i < sockets && icon && weave_texture ? detail_icon_size(icon,1) : 0;
         if (show_name) {
-            bool split = named > 3;
-            float center = split ? (named_index%2 ? 55.0f : -55.0f) : 0;
-            y = 35 + (split ? named_index/2 : named_index)*22;
-            fit_label(name,d->weave[i].name,hud.category_font,scaled_pixels(split ? 84 : (y > 70 ? 155 : 180)));
-            float width = *(float *)(name+0x20) / wheel_size;
-            icon_x = center - (width+6)/2;
-            place(name,center+11,y);
-            ++named_index;
-        } else if (i < sockets) x += 15;
+            DetailCell cell = {.name=name,.icon=weave_texture ? icon : NULL,.icon_size=size,.gap=6};
+            set_font_size(name,hud.category_font);
+            char *weave_name = d->weave[i].name;
+            set_text(name,&weave_name);
+            if (!count) measure_cell(&cell,232);
+            if (!count && cell.width <= 232 && top+cell.height <= 80) {
+                place_cell(&cell,-cell.width/2,top+cell.height/2);
+                top += cell.height+3;
+            } else footer[count++] = cell;
+        } else if (i < sockets) {
+            if (icon) place(icon,x,10);
+            x += 15;
+        }
         if (name) visible(name,show_name,0);
         if (!icon) continue;
-        Object texture = ref_at(hud.config,0x1b0);
-        if (i < sockets && texture) {
+        if (i < sockets && weave_texture) {
             static const float white[] = {1,1,1,1};
             const void *tint = white;
             if (grade >= 0) tint = hud.config+0x1c0+grade*16;
             memcpy(icon+0x80,tint,16);
-            place(icon,icon_x,y);
-            set_texture(icon,texture);
+            set_texture(icon,weave_texture);
         }
-        visible(icon,i < sockets && texture,0);
+        visible(icon,i < sockets && weave_texture,0);
     }
-    paint_skills(d);
+    int overflow = count;
+    if (hud.weave_divider) visible(hud.weave_divider,named > overflow,0);
+    add_skills_to_footer(d,footer,&count);
+    if (hud.skill_divider) visible(hud.skill_divider,count > 0,0);
+    if (count) paint_footer(footer,count,overflow);
 }
 
 /* AutoSize centres the native text styles on their measured bounds. Fit

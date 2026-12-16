@@ -5,9 +5,9 @@ Mod name: Outfit Wheel
 Category: Miscellaneous
 Tags: Gameplay, Quality of Life
 Author: TwistedAnimator
-Version: 1.1.0
-Main file: Outfit Wheel 1.1.0
-Upload archive: Outfit Wheel-1.1.0.zip
+Version: 1.1.1
+Main file: Outfit Wheel 1.1.1
+Upload archive: Outfit Wheel-1.1.1.zip
 Nexus requirement: Native Loader by ewanhowell5195 (mod 223)
 File credits: MinHook by Tsuda Kageyu (https://github.com/TsudaKageyu/minhook/tree/v1.3.4)
 
@@ -30,6 +30,9 @@ Shows outfits you own, six per page. Highlight an outfit to see its class, upgra
 Works with keyboard and mouse or controller. The wheel size and bindings are configurable using the included ini file.
 
 [b]Changelog[/b]
+
+[u]1.1.1[/u]
+Long weave and skill names wrap like the weapon wheel's technique names. When the center fills up, the remaining weaves appear below the ring, above the skills.
 
 [u]1.1.0[/u]
 Adds a scale setting for the outfit wheel. Choose 50% to 150% of the original size. The gap between the two wheels stays the same.
@@ -71,9 +74,9 @@ Me and Codex
 [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223?tab=files]Native Loader 1.1[/url] by ewanhowell5195
 [url=https://github.com/TsudaKageyu/minhook/tree/v1.3.4]MinHook[/url] by Tsuda Kageyu
 
-Nexus changelog entry for 1.1.0
+Nexus changelog entry for 1.1.1
 
-Adds a scale setting for the outfit wheel. Choose 50% to 150% of the original size. The gap between the two wheels stays the same.
+Long weave and skill names wrap like the weapon wheel's technique names. When the center fills up, the remaining weaves appear below the ring, above the skills.
 
 Nexus AI disclosure
 

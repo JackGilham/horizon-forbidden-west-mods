@@ -46,7 +46,14 @@ static int skill_lookups;
 static const char *const skill_labels[]={"Power Attack+","Resonator Buildup","Resonator Damage","Valor Surge Master","Resonator Blast+","Energized Duration"};
 static Object base_for(Object res) { assert(res==resources[1] || res==resources[2] || res==resources[3]); ++skill_lookups; return base_skills; }
 static Object upgrades_for(Object res) { assert(res==resources[1]); return path; }
-static char **skill_string(Object text,char **out) { *out=(char *)ref_at(text,8); return out; }
+static int live_strings;
+static void fake_string(char **s, const char *text)
+{
+    *s = _strdup(text);
+    assert(*s);
+    ++live_strings;
+}
+static char **skill_string(Object text,char **out) { fake_string(out,(char *)ref_at(text,8)); return out; }
 static Object saved_data[] = {upgrade_save, NULL, weave_save};
 static Object upgrade_type(Object data) { assert(data==upgrade_save); return game+0x21e9de0; }
 static Object weave_type(Object data) { assert(data==weave_save); return game+0x21e6fa0; }
@@ -79,9 +86,8 @@ static bool fake_equip(Object a, Object item, Object s, bool look)
 }
 static int global_key(const InventoryMap *m, const ItemId *id) { assert(m->used == 1 && (Object)id == game+0x1831870); return 0; }
 static bool fact(Object c, const ItemId *id, BYTE *v) { assert(c == context && same_id(id,&disabled_fact)); *v = locked; return true; }
-static void fake_name(char **s, Object res, BYTE full) { assert((full!=0)==(res!=resources[8] && res!=resources[9])); *s = (char *)ref_at(res,0x48); }
-static void fake_string(char **s, const char *text) { *s = (char *)text; }
-static void drop_string(char **s) { *s = NULL; }
+static void fake_name(char **s, Object res, BYTE full) { assert((full!=0)==(res!=resources[8] && res!=resources[9])); fake_string(s,(char *)ref_at(res,0x48)); }
+static void drop_string(char **s) { assert(*s && live_strings>0); free(*s); *s = NULL; --live_strings; }
 static int get_slot(void *unused, int p) { assert(!unused && !p); return 0; }
 static bool buttons(void *unused, int n, BYTE *out) { assert(!unused && !n); memcpy(out,sample,sizeof sample); return true; }
 static float *axis(Object input, float *out, int n)
@@ -96,7 +102,7 @@ static float *axis(Object input, float *out, int n)
 static char **class_name(Object resource,char **value)
 {
     assert(resource == localized_name);
-    *value = "Warrior";
+    fake_string(value,"Warrior");
     return value;
 }
 static bool slot_pressed(Object input,Object action)
@@ -134,7 +140,7 @@ static BYTE divider_template[0xd8], divider_art[0x40];
 static int node_count;
 static Point mouse;
 static char last_title[256], last_prompt[128], last_category[128];
-static char label_text[128][256];
+static char label_text[128][1024];
 
 static void hud_objects(Object c, Object *m, Object *cfg) { assert(c==controller); *m=manager; *cfg=logic; }
 static Object hud_root(Object m, Object cfg) { assert(m==manager && cfg==donor); return stock; }
@@ -160,12 +166,14 @@ static Object attach(Object parent, Object cfg)
     put(element,0x40,parent);
     put(element,0x50,(Object)children);
     *(int *)(element+0x248)=15;
+    *(float *)(element+0x240)=(float)*(int *)(cfg+0x50);
     int ix = (*(int *)(parent+0x48))++;
     ((Object *)ref_at(parent,0x50))[ix] = element;
     return element;
 }
 static int visibility_calls;
 static void show(Object el, bool shown, float t) { assert(el && t==0); el[0x78]=shown; ++visibility_calls; }
+static void fake_resize(Object el);
 static bool text_to(Object el, char **s)
 {
     Object cfg=ref_at(el,0x28);
@@ -177,8 +185,10 @@ static bool text_to(Object el, char **s)
     assert(!strstr(*s,"<input-action-icon name=WeaponSlot"));
     if (el==hud.prompt || el==hud.pages) assert(mode==0);
     if (el==hud.title || el==hud.category) assert(mode==1);
-    snprintf(label_text[cfg[23]],sizeof label_text[0],"%s",*s);
-    if (mode==1) *(float *)(el+0x20)=(float)strlen(*s) * *(int *)(el+0x248)*0.6f;
+    if (!strcmp(label_text[cfg[23]],*s)) return false;
+    assert(strlen(*s)<sizeof label_text[0]);
+    strcpy(label_text[cfg[23]],*s);
+    fake_resize(el);
     if (el==hud.title) snprintf(last_title,sizeof last_title,"%s",*s);
     if (el==hud.prompt) snprintf(last_prompt,sizeof last_prompt,"%s",*s);
     if (el==hud.category) snprintf(last_category,sizeof last_category,"%s",*s);
@@ -190,15 +200,47 @@ static void fake_layout(Object el) { assert(el && *(int *)(el+0x248)>0); }
 static void fake_resize(Object el)
 {
     Object cfg=ref_at(el,0x28);
+    const char *text = label_text[cfg[23]];
+    int font = *(int *)(el+0x248);
     if (*(int *)(cfg+0xc8)==HUD_TEXT_AUTO_SIZE) {
-        const char *text = label_text[cfg[23]];
-        *(float *)(el+0x20)=(float)strlen(text) * *(int *)(el+0x248)*0.6f;
+        *(float *)(el+0x20)=(float)strlen(text)*font*0.6f;
+    } else if (*(int *)(cfg+0xc8)==HUD_TEXT_WRAP_AUTO_SIZE) {
+        /* Approximate word advances only. Actual glyph metrics and break rules come from the game. */
+        float width = *(float *)(el+0x240), line = 0, widest = 0, space = 0;
+        int lines = 1;
+        while (*text) {
+            if (*text==' ') { space += font*0.4f; ++text; continue; }
+            float word = 0;
+            while (*text && *text!=' ') {
+                if (((unsigned char)*text & 0xc0)!=0x80) word += font*0.6f;
+                ++text;
+            }
+            if (line && line+space+word>width) {
+                widest = fmaxf(widest,line);
+                line = 0; ++lines;
+            }
+            line += (line ? space : 0)+word;
+            space = 0;
+        }
+        *(float *)(el+0x20)=fmaxf(widest,line);
+        *(float *)(el+0x24)=(float)(lines*font);
     }
+}
+static void fake_text_box(Object el, const float *box)
+{
+    *(float *)(el+0x240)=*(float *)(el+0x20)=box[0];
+    *(float *)(el+0x244)=*(float *)(el+0x24)=box[1];
+}
+static void fake_image_box(Object el, const float *box)
+{
+    *(float *)(el+0x20)=box[0];
+    *(float *)(el+0x24)=box[1];
 }
 static float *position(Object el, float *out, bool centred)
 {
-    assert(centred);
     memset(out,0,4*sizeof *out);
+    if (!centred && el==frame) { out[0]=-960; out[1]=-540; return out; }
+    if (!centred) { out[0]=420; out[1]=-120; }
     for (; el; el=ref_at(el,0x40)) {
         Object cfg = ref_at(el,0x28);
         out[0] += *(float *)(cfg+0x40);
@@ -338,7 +380,8 @@ static void setup(void)
     find_key=global_key; read_bool=fact; display_name=fake_name; release_string=drop_string; item_icon=icon_for;
     hud_parts=hud_objects; hud_find=hud_root; construct=make_resource; release=drop_resource; add_child=attach;
     visible=show; set_text=text_to; make_string=fake_string; set_texture=texture; hud_position=position; find_child=frame_for;
-    layout_text=fake_layout; resize_text=fake_resize; style_font_size=fake_style_font;
+    layout_text=fake_layout; resize_text=fake_resize; set_text_box=fake_text_box; set_image_box=fake_image_box;
+    style_font_size=fake_style_font;
     input_slot=get_slot; read_buttons=buttons; read_axis=axis; stock_hover=stock_aim; stock_action=stock_dispatch;
     action_pressed=slot_pressed; consume_action=mask_slot;
     controls[0]=(Controls){binding("Shift",false),binding("B",false)};
@@ -386,6 +429,82 @@ static void point_at(int n)
     Projection view;
     assert(projection(&view) && screen_point(&view,hud.icon[n],&mouse));
     tick();
+}
+
+static void check_localized_rows(void)
+{
+    char weave[] = "Повреждение брони при скрытной атаке + +1";
+    char skill[] = "Увеличение урона при скрытной атаке дальнего боя +";
+    char short_name[] = "Концентрация +";
+    OutfitDetails saved = hud.details[1];
+    OutfitDetails *d = &hud.details[1];
+    d->weaves = d->skills = 2;
+    d->weave[0].name = weave;
+    d->weave[1].name = short_name;
+    d->skill[0].name = skill;
+    d->skill[1].name = short_name;
+    hud.detail_slot = -2;
+    paint_detail_icons(1);
+    assert(*(int *)(ref_at(hud.weave_name[0],0x28)+0xc8)==HUD_TEXT_WRAP_AUTO_SIZE);
+    assert(*(float *)(hud.weave_name[0]+0x24)>hud.category_font);
+    assert(!strcmp(label_text[75],weave) && !strcmp(label_text[87],"+2   Увеличение урона при скрытной атаке дальнего боя +"));
+    for (int i=0; i<2; ++i) {
+        assert(*(int *)(hud.weave_name[i]+0x248)==hud.category_font);
+        assert(*(int *)(hud.skill_name[i]+0x248)==hud.category_font);
+        assert(*(float *)(hud.skill_name[i]+0xe4)>237.5f*wheel_size);
+    }
+    assert(*(float *)(hud.skill_name[0]+0x240)>300*wheel_size);
+    float y = *(float *)(hud.weave_name[0]+0xe4)/wheel_size;
+    float h = *(float *)(hud.weave_name[0]+0x24)/wheel_size;
+    assert(y-h/2 >= 24.99f && y+h/2 <= 80.01f);
+
+    /* Only the second weave overflows. Its name and socket icon move together
+       and the first skill starts below it, even when both names are identical. */
+    d->weave[1].name = weave;
+    hud.detail_slot = -2;
+    paint_detail_icons(1);
+    Object second = hud.weave_name[1];
+    assert(hud.weave_divider[0x78] && hud.skill_divider[0x78] && !strcmp(label_text[76],weave));
+    assert(*(float *)(second+0xe4)==*(float *)(hud.weaves[1]+0xe4));
+    float second_bottom = *(float *)(second+0xe4)+*(float *)(second+0x24)/2;
+    assert(second_bottom>241*wheel_size);
+    assert(*(float *)(hud.skill_name[0]+0xe4)-*(float *)(hud.skill_name[0]+0x24)/2>second_bottom);
+
+    /* Stress a full page of long localized names, including a name longer
+       than both old byte buffers. Keep the last skill and its rank visible. */
+    char long_name[] = "Увеличение урона при скрытной атаке дальнего боя "
+                       "Увеличение урона при скрытной атаке дальнего боя "
+                       "Увеличение урона при скрытной атаке дальнего боя +";
+    assert(strlen(long_name)>256);
+    d->weaves = MAX_WEAVES;
+    d->skills = MAX_SKILLS;
+    for (int i=0; i<MAX_WEAVES; ++i) d->weave[i].name = long_name;
+    for (int i=0; i<MAX_SKILLS; ++i) { d->skill[i].name = long_name; d->skill[i].rank = i+1; }
+    d->skill[2].icon = NULL;
+    int normal = hud.category_font;
+    hud.category_font = scaled_pixels(18);
+    hud.detail_slot = -2;
+    paint_detail_icons(1);
+    assert(!hud.weave_divider[0x78] && hud.skill_divider[0x78] && !hud.skill_icon[2][0x78]);
+    assert(!strcmp(label_text[80],long_name) && !strncmp(label_text[92],"+6   ",5) && !strcmp(label_text[92]+5,long_name));
+    FooterBounds bounds = footer_bounds();
+    float last_weave = 0;
+    for (int i=0; i<MAX_WEAVES+MAX_SKILLS; ++i) {
+        bool is_weave = i<MAX_WEAVES;
+        Object name = is_weave ? hud.weave_name[i] : hud.skill_name[i-MAX_WEAVES];
+        float x = *(float *)(name+0xe0)/wheel_size, top = *(float *)(name+0xe4)/wheel_size;
+        float half_w = *(float *)(name+0x20)/(2*wheel_size), half_h = *(float *)(name+0x24)/(2*wheel_size);
+        assert(name[0x78] && x-half_w >= bounds.left-0.01f && x+half_w <= bounds.right+0.01f);
+        assert(top-half_h >= 240.99f && top+half_h <= bounds.bottom+0.01f);
+        if (is_weave) last_weave = fmaxf(last_weave,top+half_h);
+        else assert(top-half_h > last_weave);
+    }
+    hud.category_font = normal;
+    hud.details[1] = saved;
+    hud.detail_slot = -2;
+    paint_detail_icons(1);
+    assert(*(int *)(hud.skill_name[0]+0x248)==normal && hud.weave_divider[0x78]);
+    assert(*(float *)(hud.weaves[0]+0xe4)<80*wheel_size && !hud.weave_name[1][0x78]);
 }
 
 int main(int argc, char **argv)
@@ -472,9 +591,15 @@ int main(int argc, char **argv)
     assert(hud.details[1].skills==6 && hud.details[2].skills==4 && hud.details[3].skills==4);
     for (int i=0; i<6; ++i) {
         assert(hud.details[1].skill[i].rank==2 && hud.skill_name[i][0x78] && ref_at(hud.skill_icon[i],0x148)==skill_art[i]);
-        assert(*(float *)(hud.skill_name[i]+0xe4)==(254+(i/2)*25)*scale);
+        float icon_height = (float)lroundf(26*scale);
+        float y = *(float *)(hud.skill_name[i]+0xe4);
+        if (!i) assert(fabsf(y-(241*scale+icon_height/2))<0.001f);
+        if (i && y==*(float *)(hud.skill_name[i-1]+0xe4))
+            assert(*(float *)(hud.skill_name[i]+0xe0)>*(float *)(hud.skill_name[i-1]+0xe0));
+        else if (i) assert(y >= *(float *)(hud.skill_name[i-1]+0xe4)+icon_height-0.01f);
     }
     assert(!strcmp(label_text[ref_at(hud.skill_name[0],0x28)[23]],"+2   Power Attack+"));
+    check_localized_rows();
     int reads=skill_lookups;
     tick(); tick(); assert(skill_lookups==reads);
     assert(!strcmp(last_category,"Warrior") && !hud.prompt[0x78]);
@@ -582,7 +707,7 @@ int main(int argc, char **argv)
     press(204); assert(session.page==0 && !session.focus);
     close_wheel(6,true);
     tick(); /* Closed-wheel input goes straight back to the game. */
-    assert(!session.open);
+    assert(!session.open && !live_strings);
     *(int *)(axis_binding+0x28)=-1;
     assert(!wheel_axis_owner(input_state));
     *(int *)(axis_binding+0x28)=2;
@@ -592,6 +717,6 @@ int main(int argc, char **argv)
     free(outfits.items);
     for (int i=0;i<node_count;++i) { free(widgets[i]); free(configs[i]); }
     VirtualFree(game,0,MEM_RELEASE);
-    puts("Passed installed Steam image, native dividers, active-only weaves, six skill ranks, ring geometry, texture ownership, paging and release isolation.");
+    puts("Passed installed Steam image, Cyrillic wrapping and overflow, six skill ranks, ring geometry, string and texture ownership, paging and release isolation.");
     return 0;
 }

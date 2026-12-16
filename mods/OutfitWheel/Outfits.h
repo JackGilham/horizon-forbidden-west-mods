@@ -57,8 +57,8 @@ static Object (*skill_settings)(Object), (*upgrade_settings)(Object);
 
 enum { MAX_DIAMONDS = 8, MAX_WEAVES = 6, MAX_SKILLS = 6 };
 enum { WEAVE_UNRATED = -1 };
-typedef struct { int grade; char name[192]; } Weave;
-typedef struct { ItemId id; int rank; Object icon; char name[128]; } OutfitSkill;
+typedef struct { int grade; char *name; } Weave;
+typedef struct { ItemId id; int rank; Object icon; char *name; } OutfitSkill;
 typedef struct {
     int upgrades, completed, weaves, skills;
     Weave weave[MAX_WEAVES];
@@ -67,13 +67,18 @@ typedef struct {
 
 static void copy_label(char *dest, size_t size, const char *text);
 
+static char *localized_name_string(Object name)
+{
+    if (!name || !ref_at(name,0)) return NULL;
+    char **(*localized)(Object,char **) = (void *)ref_at(ref_at(name,0),0x20);
+    char *value = NULL;
+    if (localized) localized(name,&value);
+    return value;
+}
+
 static void localized_name_into(Object name, char *dest, size_t size)
 {
-    if (!name || !ref_at(name,0)) return;
-    char **(*localized)(Object,char **) = (void *)ref_at(ref_at(name,0),0x20);
-    if (!localized) return;
-    char *value = NULL;
-    localized(name,&value);
+    char *value = localized_name_string(name);
     if (value) {
         copy_label(dest,size,value);
         release_string(&value);
@@ -102,8 +107,9 @@ static void add_skills(OutfitDetails *details, Object levels)
         Object desc = ref_at(stat,0x28);
         if (!desc || at == MAX_SKILLS) continue;
         OutfitSkill *skill = &details->skill[at];
-        localized_name_into(ref_at(desc,0x20),skill->name,sizeof skill->name);
-        if (!*skill->name) continue;
+        skill->name = localized_name_string(ref_at(desc,0x20));
+        if (!skill->name) continue;
+        if (!*skill->name) { release_string(&skill->name); continue; }
         memcpy(&skill->id,stat+8,sizeof skill->id);
         skill->rank = rank;
         skill->icon = ref_at(desc,0x38);
@@ -172,14 +178,8 @@ static void read_instance_details(Object item, OutfitDetails *details)
         if (!res) continue;
         Weave *entry = &details->weave[details->weaves++];
         entry->grade = res[0xd1] <= 6 ? res[0xd1] : WEAVE_UNRATED;
-        if (ref_at(res,0x48)) {
-            char *name = NULL;
-            display_name(&name,res,0); /* Inventory's compact name expands MOD_NAME and MOD_VALUE. */
-            if (name) {
-                copy_label(entry->name,sizeof entry->name,name);
-                release_string(&name);
-            }
-        }
+        if (ref_at(res,0x48))
+            display_name(&entry->name,res,0); /* Inventory expands MOD_NAME and MOD_VALUE. */
     }
 }
 

@@ -1,4 +1,4 @@
-Outfit Wheel 1.1.0
+Outfit Wheel 1.1.1
 Horizon Forbidden West Complete Edition for Windows | Steam 1.5.80.0
 
 Install
@@ -14,11 +14,12 @@ over an outfit to equip it, or return to the weapon ring to choose a weapon.
 The white arc marks the highlighted sector. The center shows the outfit's
 icon, name and skill-tree class. Each filled diamond is a completed upgrade.
 Below the diamonds, the wheel shows the weaves installed in unlocked sockets.
-Each weave appears by name beside its rarity-colored socket symbol.
-
-The rows beneath the outfit ring show its built-in skills. Each native skill
-icon is followed by the rank that outfit grants at its current upgrade level
-and the skill name. Weave bonuses are shown separately in the center.
+Each weave appears beside its rarity-colored socket symbol. Long names wrap
+like the weapon wheel's technique names. When the center fills up, the
+remaining weaves appear below the ring, above the outfit's built-in skills.
+Each skill shows the rank granted at the outfit's current upgrade level.
+Long skill names can use the full row. If all the rows together exceed the
+available screen space, their text and icons scale down together.
 
 With the wheel held, either Shift key plus 1–6 highlights an outfit on the
 visible page. You can let go of Shift and the number, then release the wheel
