@@ -14,7 +14,11 @@ static DWORD test_window_pid(HWND window, DWORD *pid)
 }
 #define GetForegroundWindow test_foreground
 #define GetWindowThreadProcessId test_window_pid
+#define wheel_sound_request test_surge_request
 #include "../OutfitWheel/OutfitWheel.c"
+#undef wheel_sound_request
+static BYTE combat[0x78], combat_config[0x78], triple[0xd8], triple_selected[0xd8];
+static BYTE triple_back[0x40], triple_lit[0x40];
 
 static BYTE actor[0x180], player[0x200], controller[0x200], inventory[0xb0], outfit[0x60], equipment[8];
 static BYTE config[0x70], slot[32], settings[0x40], part[0x30], handle[32], record[0x30], entity[0x30];
@@ -42,7 +46,7 @@ static BYTE sockets[4][0x18], socket_definitions[4][0x38];
 static BYTE base_skills[0x30], path[0x40], stages[2][0x50], stats[6][0x30];
 static BYTE levels[10][0x30], descriptions[6][0x40], skill_text[6][0x10], skill_vt[0x28], skill_art[6][0x30];
 static Object base_rows[4], stage_rows[2][6], stage_refs[]={stages[0],stages[1]};
-static int skill_lookups;
+static int skill_lookups, combat_lookups;
 static const char *const skill_labels[]={"Power Attack+","Resonator Buildup","Resonator Damage","Valor Surge Master","Resonator Blast+","Energized Duration"};
 static Object base_for(Object res) { assert(res==resources[1] || res==resources[2] || res==resources[3]); ++skill_lookups; return base_skills; }
 static Object upgrades_for(Object res) { assert(res==resources[1]); return path; }
@@ -69,6 +73,7 @@ static Object fake_component(Object store, Object type)
         return weave_component;
     }
     assert(store == actor+0xa0);
+    if (type == game+0x21b5020) { ++combat_lookups; return combat; }
     if (type == game+0x21e41d0) return inventory;
     if (type == game+0x21cad60) return outfit;
     assert(type == game+0x21e7310);
@@ -133,7 +138,7 @@ static Object icon_for(Object item) { return item; }
 
 static BYTE manager[0x210], logic[0x298], templates[168*6], stock[0x170], donor[0xd8], frame[0x170];
 static BYTE window[8], display[8], prefs[8], window_vt[0xb0], display_vt[0x190], prefs_vt[0x200];
-static Object stock_children[96], children[96], configs[96], widgets[96];
+static Object stock_children[160], children[160], configs[160], widgets[160];
 static BYTE level_template[0xd8], weave_template[0xd8], diamond_empty[0x40], diamond_full[0x40];
 static BYTE weave_locked[0x40], weave_empty[0x40], weave_full[0x40];
 static BYTE divider_template[0xd8], divider_art[0x40];
@@ -194,7 +199,8 @@ static bool text_to(Object el, char **s)
     if (el==hud.category) snprintf(last_category,sizeof last_category,"%s",*s);
     return true;
 }
-static void texture(Object el, Object tex) { assert(el && tex); put(el,0x148,tex); }
+static int texture_writes;
+static void texture(Object el, Object tex) { assert(el && tex); ++texture_writes; put(el,0x148,tex); }
 static int fake_style_font(Object style) { assert(style==frame); return 15; }
 static void fake_layout(Object el) { assert(el && *(int *)(el+0x248)>0); }
 static void fake_resize(Object el)
@@ -265,6 +271,9 @@ static void sites(const char *path)
     assert(map);
     Object image = MapViewOfFile(map,FILE_MAP_READ,0,0,0);
     assert(image && matching_sites(image));
+    IMAGE_DOS_HEADER *dos = (void *)image;
+    IMAGE_NT_HEADERS64 *pe = (void *)(image+dos->e_lfanew);
+    assert(wheel_sound_matches(image,pe->OptionalHeader.ImageBase));
     UnmapViewOfFile(image); CloseHandle(map); CloseHandle(file);
 }
 static void globals_page(size_t at)
@@ -304,6 +313,8 @@ static void setup(void)
     *(float *)(logic+0x1c0+5*16)=0.4f;
     donor[0xc8]=donor[0xc9]=1;
     for (int i=0; i<6; ++i) put(templates+i*0xa8,0x40,donor);
+    put(templates,0,triple); put(templates,0x20,triple_selected);
+    put(triple,0xb8,triple_back); put(triple_selected,0xb8,triple_lit);
     put(logic,0x290,templates); *(int *)(logic+0x288)=6; put(templates,0x10,donor); put(templates,0x30,donor);
     put(player,0x48,actor); put(controller,0x48,actor); actor[8]=4;
     put(outfit,0x30,config); put(config,0,game+0x194aa40); put(config,0x60,slot);
@@ -384,8 +395,9 @@ static void setup(void)
     style_font_size=fake_style_font;
     input_slot=get_slot; read_buttons=buttons; read_axis=axis; stock_hover=stock_aim; stock_action=stock_dispatch;
     action_pressed=slot_pressed; consume_action=mask_slot;
-    controls[0]=(Controls){binding("Shift",false),binding("B",false)};
-    controls[1]=(Controls){binding("LeftStick",true),binding("RightStick",true)};
+    controls[0]=(Controls){binding("Shift",false),binding("B",false),binding("T",false)};
+    controls[1]=(Controls){binding("LeftStick",true),binding("RightStick",true),binding("DPadUp",true)};
+    valor_enabled=true;
     active_index=1;
 }
 
@@ -405,13 +417,18 @@ static void tick(void)
     assert(owners[1-slot]==starting_owner);
 }
 static void press(int code) { sample[0x20+code]=1; tick(); sample[0x20+code]=0; tick(); }
-static void open_wheel(int time, bool pad)
+static void open_ring(int time, bool pad)
 {
     memset(sample,0,sizeof sample); sample[0x1b8]=!pad;
     mouse=(Point){960,540}; /* Stock open transition centres the pointer. */
     *(uint64_t *)(controller+0x98)=(uint64_t)time;
     tick();
-    assert(session.open && !session.focus && outfits.count==8 && outfits.equipped==1);
+    assert(session.open && !session.focus && session.sector==-1);
+}
+static void open_wheel(int time, bool pad)
+{
+    open_ring(time,pad);
+    assert(!session.valor && outfits.count==8 && outfits.equipped==1);
 }
 static void close_wheel(int action, bool permitted)
 {
@@ -507,8 +524,18 @@ static void check_localized_rows(void)
     assert(*(float *)(hud.weaves[0]+0xe4)<80*wheel_size && !hud.weave_name[1][0x78]);
 }
 
+#include "outfit_surges.h"
+
 int main(int argc, char **argv)
 {
+    if ((argc==6 || argc==7) && !strcmp(argv[1],"--categories")) {
+        load_controls();
+        assert(controls[0].category.code[0]==atoi(argv[2]) && controls[1].category.code[0]==atoi(argv[3]));
+        assert(outfits_enabled==atoi(argv[4]) && valor_enabled==atoi(argv[5]));
+        assert(remember_category==(argc==6 || atoi(argv[6])));
+        puts("Loaded expected wheel categories and switch bindings.");
+        return 0;
+    }
     if (argc==6 && !strcmp(argv[1],"--bindings")) {
         load_controls();
         assert(controls[0].focus.code[0]==atoi(argv[2]) && controls[0].page.code[0]==atoi(argv[3]));
@@ -516,12 +543,18 @@ int main(int argc, char **argv)
         puts("Loaded expected bindings from the INI beside the module.");
         return 0;
     }
-    assert(argc==2 || argc==3);
-    float percent = argc==3 ? strtof(argv[2],NULL) : 100.0f;
+    bool outfits_only = argc==4 && !strcmp(argv[3],"--outfits-only");
+    assert(argc==2 || argc==3 || outfits_only);
+    float percent = argc>=3 ? strtof(argv[2],NULL) : 100.0f;
     float scale = percent/100.0f;
     load_wheel_size();
     assert(wheel_size==scale);
     sites(argv[1]); setup();
+    if (outfits_only) {
+        load_controls();
+        assert(outfits_enabled && !valor_enabled);
+        last_valor=true; /* Even a previous Valor choice cannot override a disabled category. */
+    }
     assert(binding("F12",false).code[0]==155 && binding("Mouse4",false).code[0]==204);
     assert(!strcmp(binding("Equals",false).label,"<icon name=Key_Local_Sym_Equals>"));
     assert(!strcmp(binding("LCtrl",false).label,"<icon name=Key_Lctrl>"));
@@ -544,6 +577,13 @@ int main(int argc, char **argv)
     controller[0xa0]=0; tick(); tick();
     assert(session.open && !session.focus && hud.root[0x78]);
     int attached_nodes=node_count;
+    if (outfits_only) {
+        assert(!session.valor && !hud.has_valor && !hud.triple && !hud.switch_hint);
+        for (int i=0;i<node_count;++i) assert(configs[i][23]<SURGE_ICON_ID);
+        int before=hover_count;
+        press(185); /* T */
+        assert(!session.valor && !session.focus && hover_count==before+2);
+    }
     Object upper=ref_at(hud.weave_divider,0x28), lower=ref_at(hud.skill_divider,0x28);
     assert(ref_at(upper,0xb8)==divider_art && ref_at(lower,0xb8)==divider_art);
     assert(*(float *)(upper+0x98)==0 && *(float *)(lower+0x98)==0);
@@ -561,14 +601,14 @@ int main(int argc, char **argv)
     assert(fabsf(radius-92.1875f*scale)<0.001f);
     float visible_radius = radius + *(int *)(wedge+0x54)*0.25f;
     assert(fabsf(centre.x+visible_radius-761.6875f)<=0.126f); /* Rounded widget height. */
-    assert(mouse_target(centre)==NO_SECTOR);
-    assert(mouse_target((Point){centre.x,centre.y-radius*0.68f})==NO_SECTOR);
-    assert(mouse_target((Point){centre.x,centre.y-radius*0.70f})==0);
+    assert(mouse_target(centre,false)==NO_SECTOR);
+    assert(mouse_target((Point){centre.x,centre.y-radius*0.68f},false)==NO_SECTOR);
+    assert(mouse_target((Point){centre.x,centre.y-radius*0.70f},false)==0);
     for (int i=0; i<SECTORS; ++i) {
         Point sector;
-        assert(screen_point(&view,hud.icon[i],&sector) && mouse_target(sector)==i);
+        assert(screen_point(&view,hud.icon[i],&sector) && mouse_target(sector,false)==i);
     }
-    assert(mouse_target((Point){800,540})==POINTER_GAP && mouse_target((Point){810,540})==POINTER_WEAPON);
+    assert(mouse_target((Point){800,540},false)==POINTER_GAP && mouse_target((Point){810,540},false)==POINTER_WEAPON);
     assert(wedge[0xc8] && wedge[0xc9] && !icon[0xc8] && !icon[0xc9]);
     assert(hud.arrow[1][0x78] && hud.highlight[1][0x78]);
     for (int i=0;i<node_count;++i) {
@@ -630,7 +670,13 @@ int main(int argc, char **argv)
     assert(last_action==0 && equip_count==1 && last_equipped==items[3]);
 
     axis_config[0xc0]=1;
-    open_wheel(2,true); stick[0]=1; press(37); tick();
+    open_wheel(2,true);
+    if (outfits_only) {
+        int before=hover_count;
+        press(27); /* Xbox D-pad Up */
+        assert(!session.valor && !session.focus && hover_count==before+2);
+    }
+    stick[0]=1; press(37); tick();
     assert(session.focus && session.sector==-1);
     stick[0]=0; tick(); stick[1]=1; tick(); assert(session.sector==0);
     starting_owner=1; stick[1]=-1; tick(); assert(session.sector==0);
@@ -700,6 +746,10 @@ int main(int argc, char **argv)
         assert(session.focus && session.sector==i);
         close_wheel(7,false);
     }
+    if (outfits_only) {
+        assert(!requests && !combat_lookups && !hud.switch_hint && !hud.has_valor);
+        puts("Passed outfits-only INI, original controls, no category prompt and no surge widgets.");
+    } else check_surge_wheel();
     stacks[6].hash=stacks[7].hash=0;
     memset(sample,0,sizeof sample); sample[0x1b8]=1;
     *(uint64_t *)(controller+0x98)=22; tick();
@@ -708,6 +758,7 @@ int main(int argc, char **argv)
     close_wheel(6,true);
     tick(); /* Closed-wheel input goes straight back to the game. */
     assert(!session.open && !live_strings);
+    if (!outfits_only) check_surge_rebuild();
     *(int *)(axis_binding+0x28)=-1;
     assert(!wheel_axis_owner(input_state));
     *(int *)(axis_binding+0x28)=2;

@@ -1,15 +1,68 @@
-Outfit Wheel 1.1.1
+Outfit and Valor Surge Wheel 1.2.1
 Horizon Forbidden West Complete Edition for Windows | Steam 1.5.80.0
+
+What's new in 1.2.1
+Switch between outfits and learned Valor Surges on the left ring. The
+wheel remembers your last category by default and uses the colours from
+the Skills menu. You can rebind the switch or use either category alone.
 
 Install
 Close Horizon. Install Native Loader 1.1 with winmm.dll beside
-HorizonForbiddenWest.exe. Import the ZIP into Vortex, enable Outfit Wheel and
-choose Deploy Mods. For a manual install, copy the plugins folder from the ZIP
-beside HorizonForbiddenWest.exe. Keep OutfitWheel.dll and OutfitWheel.ini in
-plugins.
+HorizonForbiddenWest.exe. If you're upgrading from Outfit Wheel, save a
+copy of your custom settings first. Disable the previous version in
+Vortex, including any playtest. Second Weapon Wheel can stay installed.
 
-Play
-Hold your weapon-wheel binding (F by default). Point at either ring. Release
+Import the ZIP into Vortex, enable Outfit and Valor Surge Wheel and choose
+Deploy Mods. For a manual install, copy the plugins folder from the ZIP
+beside HorizonForbiddenWest.exe, replacing the earlier wheel files.
+The plugin still uses OutfitWheel.dll and OutfitWheel.ini. Reapply your
+custom values to the new INI so the new settings are available too.
+
+Keep the original Outfit Wheel
+In plugins\OutfitWheel.ini, use these settings and restart Horizon.
+
+[Wheels]
+Outfits=1
+ValorSurges=0
+
+The left ring shows only outfits. The category prompt disappears, and
+T and D-pad Up no longer switch categories. Your outfit shortcuts, page
+controls and wheel size still work. Set ValorSurges=1 to restore both.
+
+Switch categories
+Hold the normal weapon-wheel binding (F by default). The left ring starts
+on Outfits and remembers the last category you used until you quit Horizon.
+Tap T or D-pad Up to switch between Outfits and Valor Surges. The prompt
+above the wheel shows your binding and the category it switches to.
+
+Each opening starts with weapon control and no pending selection on the
+left ring. Switching categories clears the previous highlight. Move the
+mouse or centre the selection stick and aim again before releasing.
+Switch back to Outfits during the same hold to return to the same page.
+
+Valor Surges
+Each skill tree has three fixed positions, following the order in Skills.
+Clockwise from the top, the trees are Warrior, Trapper, Hunter, Survivor,
+Infiltrator and Machine Master. The middle position in each tree points
+straight along the centre of that sector. Only learned surges appear.
+The brush behind each icon and the centre preview uses its tree's colour
+from the Skills menu. The tree name appears below the surge name.
+
+Aim at a surge to preview its name, learned rank and effects. With a keyboard
+you can also hold Shift and tap a weapon-slot key (1–6 by default) repeatedly
+to cycle through learned surges in that tree. Release the wheel to equip the
+highlighted surge. Releasing on an empty slot or immediately after switching
+categories leaves your equipment alone. To spend Valor, reopen the weapon
+wheel and use the game's Activate control.
+
+Green with a check means equipped. Amber marks a queued replacement while
+a surge is running. The game can end Overshield when you switch, and moving
+to a surge with a lower capacity can discard excess Valor. Previewing is free.
+Surge names and effects use the game language. The category prompts, tree
+names and empty messages are in English.
+
+Outfits
+Point at either ring while holding the wheel open. Release
 over an outfit to equip it, or return to the weapon ring to choose a weapon.
 The white arc marks the highlighted sector. The center shows the outfit's
 icon, name and skill-tree class. Each filled diamond is a completed upgrade.
@@ -40,8 +93,17 @@ Wheel size and bindings
 Edit plugins\OutfitWheel.ini beside the DLL or open Settings > Mods > Outfit
 Wheel if you have Mod Settings. Restart Horizon after editing.
 
+Under [Wheels], RememberCategory=On keeps your last category between
+openings. Set RememberCategory=Off to start on Outfits every time.
+Set Outfits=0 for Valor only or ValorSurges=0 for outfits only. With just
+one category enabled, that category always opens and the prompt is hidden.
+
+Rebind SwitchCategory separately under [Keyboard] (default T) and
+[Controller] (default DPadUp). For example, use SwitchCategory=Mouse5
+under [Keyboard] or SwitchCategory=DPadDown under [Controller].
+
 Under [Display], set ScalePercent to a value from 50 to 150. The default
-of 100 matches the original size. For example, 125 makes the outfit wheel
+of 100 matches the original size. For example, 125 makes the side wheel
 25% larger. The ring grows to the left or shrinks toward the weapon wheel
 to keep the gap between them. Missing or invalid values use 100.
 
@@ -49,8 +111,9 @@ Each input device has a NextPage setting. OutfitModifier controls the keyboard s
 Set it to Shift for either side, LShift or RShift for a single side, or a
 different key below. SwitchWheel controls the stick click on controller.
 To remap a slot, change its weapon-slot binding in the game's controls menu.
-None or an unrecognized value disables the binding. If two mod actions on
-the same device share a button, NextPage is disabled on that device.
+None or an unrecognized value disables the binding. If controls conflict,
+the modifier or ring switch takes priority, then NextPage, then SwitchCategory.
+Disabling SwitchWheel also disables SwitchCategory on controller.
 
 Keyboard values are A-Z, 0-9, F1-F12, Space, Tab, Enter, Backspace, Esc, CapsLock,
 Left, Right, Up, Down, Home, End, PageUp, PageDown, Insert, Delete, LAlt,
@@ -69,5 +132,5 @@ wearing and compare its skills and active weaves with the wheel preview.
 The startup status is in %TEMP%\HFW-OutfitWheel.log.
 
 Uninstall
-Close Horizon, disable Outfit Wheel in Vortex and deploy. For a manual
-install, remove plugins\OutfitWheel.dll and plugins\OutfitWheel.ini.
+Close Horizon, disable Outfit and Valor Surge Wheel in Vortex and deploy.
+For a manual install, remove plugins\OutfitWheel.dll and plugins\OutfitWheel.ini.

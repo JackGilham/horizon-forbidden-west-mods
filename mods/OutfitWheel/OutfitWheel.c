@@ -11,6 +11,7 @@ static Object game;
 #include "Bindings.h"
 #include "Outfits.h"
 #include "WheelHud.h"
+#include "SurgeHud.h"
 
 #define CLOSED_TIME UINT64_C(0xffefffffffffffff)
 static int (*input_slot)(void *, int);
@@ -21,8 +22,9 @@ static void (*consume_action)(Object, Object, BYTE, BYTE *);
 static void (*stock_hover)(Object, Object);
 static void (*stock_action)(Object, int);
 static OutfitList outfits;
+static bool last_valor; /* Only the category survives a close, never focus or a selection. */
 static struct Session {
-    bool open, focus, pad, allowed, wait_stick, suppressed, suppression_shown;
+    bool open, focus, pad, allowed, wait_stick, suppressed, suppression_shown, valor, outfits_loaded;
     Object controller;
     ItemId actor;
     uint64_t opened;
@@ -88,10 +90,25 @@ static int pad_family(const BYTE *sample, int previous)
     return previous;
 }
 
-static void paint(void)
+static void paint(Object actor)
 {
-    char focus[64], next[64];
+    char focus[64], next[64], change[64], hint[112];
     const Controls *c = &controls[session.pad];
+    int hint_key = 1 + session.valor*8 + session.pad*4 + (session.pad ? session.family+1 : 0);
+    if (hud.has_valor && hud.hint_key != hint_key) {
+        bool show = outfits_enabled && c->category.code[0] >= 0;
+        if (show) {
+            snprintf(hint,sizeof hint,"%s  %s",prompt_for(&c->category,session.family,change),
+                     session.valor ? "Outfits" : "Valor Surges");
+            label(hud.switch_hint,hint);
+        }
+        visible(hud.switch_hint,show,0);
+        hud.hint_key = hint_key;
+    }
+    if (session.valor) {
+        paint_surges(actor,session.sector,session.pad,prompt_for(&c->focus,session.family,focus));
+        return;
+    }
     paint_selection(&outfits, session.page, session.sector, session.focus, session.pad, session.allowed,
                     prompt_for(&c->focus,session.family,focus), prompt_for(&c->page,session.family,next));
 }
@@ -102,30 +119,56 @@ static void cancel_session(void)
     session.open = false;
     session.focus = false;
     outfits.count = 0;
+    surges = (struct SurgeList){0};
 }
 
 static unsigned buttons_down(const BYTE *sample)
 {
     bool focus = held(sample,&controls[1].focus);
     bool page = held(sample,&controls[0].page) || held(sample,&controls[1].page);
-    return (unsigned)focus | ((unsigned)page << 1) | ((unsigned)held(sample,&controls[0].focus) << 2);
+    bool category = outfits_enabled && hud.has_valor &&
+                    (held(sample,&controls[0].category) || held(sample,&controls[1].category));
+    return (unsigned)focus | ((unsigned)page << 1) | ((unsigned)held(sample,&controls[0].focus) << 2) |
+           ((unsigned)category << 3);
 }
 
-static void open_session(Object controller, Object actor, uint64_t time, const BYTE *sample)
+static void show_surges(Object actor)
 {
+    collect_surges(actor);
+    refresh_fonts();
+    set_ring_art(true);
+}
+
+static void show_outfits(Object actor)
+{
+    Wardrobe w;
+    bool have = wardrobe(actor,&w);
+    /* A remembered Valor opening defers the inventory scan until this switch.
+       Subsequent switches in the same hold keep the current outfit page. */
+    if (have && !session.outfits_loaded) {
+        have = collect_outfits(&w,&outfits);
+        session.outfits_loaded = have;
+        session.page = outfits.equipped < 0 ? 0 : outfits.equipped / SECTORS;
+    }
+    session.allowed = have && outfits.count && can_change_outfit();
+    set_ring_art(false);
+    paint_page(&outfits,have ? &w : NULL,session.page);
+}
+
+static void open_session(Object controller, Object actor, uint64_t time, const BYTE *sample, bool valor)
+{
+    if (session.open) cancel_session();
     session = (struct Session){.open=true, .controller=controller, .opened=time, .sector=-1,
-                               .held=buttons_down(sample), .pad=!sample[0x1b8], .family=-1};
+                               .held=buttons_down(sample), .pad=!sample[0x1b8], .family=-1,
+                               .valor=hud.has_valor && (!outfits_enabled || valor)};
     session.family = pad_family(sample, -1);
+    hud.hint_key = 0;
     if (!session.pad) session.have_pointer = mouse_point(&session.last_pointer);
     memcpy(&session.actor, actor+8, sizeof session.actor);
-    Wardrobe w;
-    outfits.count = 0;
     outfits.equipped = -1;
-    bool have = wardrobe(actor,&w) && collect_outfits(&w,&outfits);
-    session.allowed = have && can_change_outfit();
-    session.page = outfits.equipped < 0 ? 0 : outfits.equipped / SECTORS;
-    paint_page(&outfits, have ? &w : NULL,session.page);
-    paint();
+    if (session.valor) show_surges(actor);
+    else show_outfits(actor);
+    paint(actor);
 }
 
 enum { INVENTORY_SELECTION = 2 };
@@ -159,7 +202,7 @@ static int stick_sector(Object input)
         return session.sector;
     }
     if (session.wait_stick || strength < 0.81f) return session.sector;
-    return sector_for(axis[0],-axis[1],0.9f);
+    return side_sector(axis[0],-axis[1],0.9f,session.valor);
 }
 
 static void set_page(Object actor, int page)
@@ -202,10 +245,10 @@ static int moved_pointer_target(void)
         fabsf(mouse.y-session.last_pointer.y) <= 2) return POINTER_UNKNOWN;
     session.last_pointer = mouse;
     session.have_pointer = true;
-    return mouse_target(mouse);
+    return mouse_target(mouse,session.valor);
 }
 
-static bool outfit_handles_hover(Object controller, Object input)
+static bool side_handles_hover(Object controller, Object input)
 {
     uint64_t opened = *(uint64_t *)(controller+0x98);
     Object player = NULL, actor = current_actor(controller,&player);
@@ -237,7 +280,8 @@ static bool outfit_handles_hover(Object controller, Object input)
     bool fresh = !belongs(controller,actor) || session.opened != opened;
     if (fresh || rebuilt) {
         bool interrupted = !fresh && (session.focus || session.suppressed);
-        open_session(controller,actor,opened,sample);
+        bool valor = fresh ? remember_category && last_valor : session.valor;
+        open_session(controller,actor,opened,sample,valor);
         session.suppressed = interrupted;
         if (interrupted) return true;
         if (session.pad) return false;
@@ -263,10 +307,36 @@ static bool outfit_handles_hover(Object controller, Object input)
         session.have_pointer = false;
         session.wait_stick = true;
     }
-    if (pad && (pressed & 1) && session.allowed && outfits.count) {
+    if (pressed & 8) {
+        session.valor = !session.valor;
+        last_valor = session.valor;
+        session.focus = true;
+        session.sector = -1;
+        session.wait_stick = true;
+        if (!pad) session.have_pointer = mouse_point(&session.last_pointer);
+        if (session.valor) show_surges(actor);
+        else show_outfits(actor);
+        paint(actor);
+        return true;
+    }
+    if (session.valor) {
+        Object combat = actor_combat(actor);
+        int count = 0;
+        Object *catalogue = combat ? reward_catalogue(combat,&count) : NULL;
+        if (combat != surges.combat || catalogue != surges.catalogue || count != surges.count) {
+            session.sector = -1;
+            session.wait_stick = true;
+            show_surges(actor);
+            paint(actor);
+            return session.focus;
+        }
+        if (update_surge_status()) dirty = true;
+    }
+    bool available = session.valor || (session.allowed && outfits.count);
+    if (pad && (pressed & 1) && (session.focus || available)) {
         if (session.focus) weapon_focus();
         else { session.focus = true; session.sector = -1; session.wait_stick = true; }
-        paint();
+        paint(actor);
         return true;
     }
     int target = pad ? POINTER_UNKNOWN : moved_pointer_target();
@@ -277,45 +347,45 @@ static bool outfit_handles_hover(Object controller, Object input)
     if (number >= 0) {
         if (!modifier) {
             weapon_focus();
-            paint();
+            paint(actor);
             return false;
         }
         session.focus = true;
-        session.sector = session.allowed ? number : -1;
-        paint();
+        session.sector = session.valor ? next_in_tree(number,session.sector) : session.allowed ? number : -1;
+        paint(actor);
         return true;
     }
-    if ((pressed & 2) && session.allowed && outfits.count > SECTORS && (!pad || session.focus)) {
+    if (!session.valor && (pressed & 2) && session.allowed && outfits.count > SECTORS && (!pad || session.focus)) {
         set_page(actor,(session.page+1) % ((outfits.count+SECTORS-1)/SECTORS));
         session.focus = true;
         session.sector = -1;
         session.wait_stick = true;
-        paint();
+        paint(actor);
         return true;
     }
     if (!pad && target == POINTER_WEAPON && session.focus) { weapon_focus(); dirty = true; }
-    if (!pad && session.allowed && outfits.count && (target >= NO_SECTOR || target == POINTER_GAP)) {
+    if (!pad && available && (target >= NO_SECTOR || target == POINTER_GAP)) {
         if (!session.focus) dirty = true;
         session.focus = true;
     }
     if (!session.focus) {
-        if (dirty) paint();
+        if (dirty) paint(actor);
         return false;
     }
     int sector = session.sector;
     if (pad) sector = stick_sector(input);
     else if (target == POINTER_GAP || target == POINTER_OUTSIDE) sector = -1;
-    else if (target >= NO_SECTOR && session.allowed) sector = target;
+    else if (target >= NO_SECTOR && available) sector = target;
     if (sector != session.sector || dirty) {
         session.sector = sector;
-        paint();
+        paint(actor);
     }
     return true;
 }
 
 static void update_hover(Object controller, Object input)
 {
-    if (!outfit_handles_hover(controller,input)) {
+    if (!side_handles_hover(controller,input)) {
         stock_hover(controller,input);
         return;
     }
@@ -337,20 +407,26 @@ static void finish_action(Object controller, int action, bool normal_close)
     }
     Outfit selected;
     int index = session.page*SECTORS + session.sector;
-    bool commit = isolate && session.focus && !session.suppressed && normal_close && (action == 6 || action == 7) &&
-                  session.sector >= 0 && index < outfits.count && foreground();
-    if (commit) selected = outfits.items[index];
+    int sector = session.sector;
+    bool confirm = isolate && session.focus && !session.suppressed && normal_close &&
+                   (action == 6 || action == 7) && sector >= 0 && foreground();
+    bool outfit = confirm && !session.valor && session.allowed && index < outfits.count;
+    bool surge = confirm && session.valor && sector < SURGE_SLOTS && surges.items[sector].reward;
+    Object combat = surges.combat;
+    if (outfit) selected = outfits.items[index];
     /* Action 0 keeps the current weapon and runs normal closed-wheel cleanup.
-       Action 7 can stow a weapon. Consume both while outfit focus owns release. */
+       Action 7 can stow a weapon. Consume both while the side ring owns release. */
     if (isolate) action = 0;
     ItemId owner = session.actor;
     cancel_session();
     stock_action(controller,action);
-    if (commit) {
+    if (outfit || surge) {
         player = local_player(0);
         actor = player ? ref_at(player,0x48) : NULL;
-        if (actor && same_id(&owner,actor+8) && foreground())
-            commit_outfit(actor,&selected);
+        if (actor && same_id(&owner,actor+8) && foreground()) {
+            if (surge) commit_surge(actor,sector,combat);
+            else commit_outfit(actor,&selected);
+        }
     }
 }
 
@@ -360,7 +436,7 @@ static __attribute__((used,noinline)) void dispatch_from_game(Object controller,
     /* Only this stock call site dispatches wheel actions. The caller saves
        was-open at rsp+30 and allowed at rbp+200 (rbp == rsp+100). Action 7
        survives its permission gate even on a forced close. Use both flags
-       before treating an empty weapon hover as an outfit confirmation. */
+       before treating an empty weapon hover as a side-ring confirmation. */
     bool normal = false;
     if ((action == 6 || action == 7) && *(uint64_t *)(controller+0x98) == CLOSED_TIME &&
         *(Object const *)(caller_sp-sizeof(void *)) == game+0x1226d6b) {
@@ -403,9 +479,12 @@ static bool matching_sites(Object image)
 static void start(void)
 {
     if (game || !(game = supported_image())) return;
-    if (!matching_sites(game)) { report("Outfit Wheel: executable sites differ."); return; }
+    if (!matching_sites(game)) { report("Outfit and Valor Surge Wheel: executable sites differ."); return; }
     load_controls();
+    if (!outfits_enabled && !valor_enabled) { report("Both side wheels are disabled."); return; }
     load_wheel_size();
+    learned_rank = (void *)(game+0xfff280);
+    dynamic_text = (void *)(game+0x14fac30);
     local_player = (void *)(game+0x9164b0);
     component = (void *)(game+0x8fa230);
     outfit_settings = (void *)(game+0x10f6180);
@@ -442,19 +521,28 @@ static void start(void)
     action_pressed = (void *)(game+0x1363c80);
     consume_action = (void *)(game+0x1364200);
     MH_STATUS status = MH_Initialize();
-    if (status != MH_OK && status != MH_ERROR_ALREADY_INITIALIZED) { report("Outfit Wheel: hook initialization failed."); return; }
+    if (status != MH_OK && status != MH_ERROR_ALREADY_INITIALIZED) { report("Outfit and Valor Surge Wheel: hook initialization failed."); return; }
+    bool audio_failed = valor_enabled && (!wheel_sound_prepare(game) || !wheel_sound_queue() || MH_ApplyQueued() != MH_OK);
+    if (audio_failed) {
+        wheel_sound_remove();
+        valor_enabled = false;
+        report("Valor Surge audio hooks unavailable. Valor wheel disabled.\r\n");
+        if (!outfits_enabled) return;
+    }
     Object hover = game+0x122bd30, action = game+0x122b1f0;
     if (MH_CreateHook(hover,(void *)update_hover,(void **)&stock_hover) == MH_OK) {
         if (MH_CreateHook(action,(void *)dispatch_action,(void **)&stock_action) == MH_OK) {
             if (MH_QueueEnableHook(hover) == MH_OK && MH_QueueEnableHook(action) == MH_OK && MH_ApplyQueued() == MH_OK) {
-                report("Outfit Wheel 1.1.1 ready.");
+                write_mod_status(valor_enabled ? "Outfit and Valor Surge Wheel 1.2.1 ready with Valor Surges." :
+                                                 "Outfit and Valor Surge Wheel 1.2.1 ready with outfits only.",audio_failed);
                 return;
             }
             MH_RemoveHook(action);
         }
         MH_RemoveHook(hover);
     }
-    report("Outfit Wheel: could not install both hooks.");
+    if (valor_enabled) wheel_sound_remove();
+    report("Outfit and Valor Surge Wheel: could not install both hooks.");
 }
 
 __declspec(dllexport) void plugin_initialize(struct LoaderCallbacks *callbacks)

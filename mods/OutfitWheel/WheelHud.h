@@ -2,6 +2,7 @@
 #include <math.h>
 
 enum { SECTORS = 6, SECTOR_HEIGHT = 102 };
+#include "Surges.h"
 static const float outfit_scale = 0.78125f;
 static float wheel_size = 1.0f; /* Relative to the original outfit wheel. */
 /* HUD group 4254 uses these six centres and rotations for the single-ammo
@@ -33,6 +34,9 @@ typedef struct {
     Object weave_name[MAX_WEAVES], skill_name[MAX_SKILLS], skill_icon[MAX_SKILLS];
     Object base[SECTORS], highlight[SECTORS], icon[SECTORS], fallback[SECTORS];
     Object arrow[SECTORS], rarity[SECTORS];
+    Object switch_hint, surge_icon[SURGE_SLOTS], surge_brush[SURGE_SLOTS], surge_portrait, effects, queued, check[2];
+    bool triple, has_valor;
+    int preview, queue_slot, hint_key;
     OutfitDetails details[SECTORS];
     bool has_icon[SECTORS], has_color[SECTORS];
     int detail_slot, title_font, category_font;
@@ -85,6 +89,70 @@ static Object widget(Object group, BYTE id, int type, Object donor, float x, flo
                         scaled_pixels(width), scaled_pixels(height), rotation, layout);
 }
 
+/* Clockwise from twelve o'clock. Each 60-degree tree has a left,
+   middle and right choice centred at -20, 0 and +20 degrees. */
+static void surge_position(int slot, float *x, float *y)
+{
+    float angle = (slot-1)*(3.14159265f/9);
+    *x = sinf(angle)*236*outfit_scale;
+    *y = -cosf(angle)*236*outfit_scale;
+}
+
+/* Skills menu 71865, focused skill_category_* cluster brushes in wheel order.
+   MenuStyle stores sRGB bytes, the HUD takes linear RGBA. */
+static const float tree_color[SECTORS][4] = {
+    {0.21952620f,0.08021982f,0.07421357f,1}, /* Warrior        #81504D */
+    {0.11953843f,0.10702310f,0.25818285f,1}, /* Trapper        #615C8B */
+    {0.40197778f,0.17144110f,0.05286065f,1}, /* Hunter         #AA7341 */
+    {0.09084171f,0.20507874f,0.15592646f,1}, /* Survivor       #557D6E */
+    {0.25015828f,0.07618538f,0.12477182f,1}, /* Infiltrator    #894E63 */
+    {0.09084171f,0.14995979f,0.20507874f,1}  /* Machine Master #556C7D */
+};
+
+enum { SURGE_ICON_ID = 95, SURGE_BRUSH_ID = 119 };
+
+static bool attach_surges(Object group, Object slots, Object name, Object subtitle, Object brush)
+{
+    Object triple = ref_at(slots,0), selected = ref_at(slots,0x20);
+    if (!triple || !selected || !ref_at(triple,0xb8) || !ref_at(selected,0xb8)) return false;
+    for (int i = 0; i < SURGE_SLOTS; ++i) {
+        float x,y;
+        surge_position(i,&x,&y);
+        hud.surge_brush[i] = widget(group,SURGE_BRUSH_ID+i,IMAGE_TYPE,brush,x,y,40,60,0,COPY_IMAGE_FLIPS);
+        if (!hud.surge_brush[i]) return false;
+        memcpy(hud.surge_brush[i]+0x80,tree_color[i/PER_TREE],sizeof tree_color[0]);
+        hud.surge_icon[i] = widget(group,SURGE_ICON_ID+i,IMAGE_TYPE,triple,x,y,46,46,0,FIXED_BOX);
+        if (!hud.surge_icon[i]) return false;
+    }
+    hud.surge_portrait = widget(group,113,IMAGE_TYPE,triple,0,-84,58,58,0,FIXED_BOX);
+    hud.effects = widget(group,114,TEXT_TYPE,subtitle,0,260,460,0,0,WRAP_TEXT);
+    hud.queued = widget(group,115,TEXT_TYPE,subtitle,0,30,224,26,0,MEASURE_TEXT);
+    hud.switch_hint = widget(group,116,TEXT_TYPE,name,0,-259,360,36,0,FIXED_BOX);
+    hud.check[0] = widget(group,117,IMAGE_TYPE,brush,0,0,4,11,44,FIXED_BOX);
+    hud.check[1] = widget(group,118,IMAGE_TYPE,brush,0,0,5,17,-41,FIXED_BOX);
+    if (!hud.surge_portrait || !hud.effects || !hud.queued || !hud.switch_hint ||
+        !hud.check[0] || !hud.check[1]) return false;
+    for (int i = 0; i < 2; ++i)
+        memcpy(hud.check[i]+0x80,(float[]){0.361f,0.521f,0.168f,1},16);
+    memcpy(hud.queued+0x80,(float[]){1,0.74f,0.19f,1},16);
+    return true;
+}
+
+/* A rebuilt HUD can reuse children from a previous Valor view even if
+   attachment fails before we get their pointers back. */
+static void hide_surge_widgets(Object group)
+{
+    int count = *(int *)(group+0x48);
+    Object *children = (Object *)ref_at(group,0x50);
+    if (!children || count > 1024) return;
+    for (int i = 0; i < count; ++i) {
+        Object cfg = children[i] ? ref_at(children[i],0x28) : NULL;
+        if (cfg && cfg[23] >= SURGE_ICON_ID && cfg[23] < SURGE_BRUSH_ID+SURGE_SLOTS &&
+            !memcmp(cfg+8,widget_prefix,sizeof widget_prefix))
+            visible(children[i],false,0);
+    }
+}
+
 static bool attach_hud(Object controller, bool *rebuilt)
 {
     Object manager = NULL, config = NULL;
@@ -92,7 +160,8 @@ static bool attach_hud(Object controller, bool *rebuilt)
     if (!manager || !config || !ref_at(config, 0x70)) return false;
     Object stock = hud_find(manager, ref_at(config, 0x70));
     if (!stock) return false;
-    if (hud.stock == stock && same_id(&hud.stock_id, stock+8) && hud.root)
+    if (hud.stock == stock && same_id(&hud.stock_id, stock+8) && hud.root &&
+        hud.manager == manager && hud.config == config)
         return true;
     ULONGLONG now = GetTickCount64();
     if (now < retry_after && same_id(&retry_owner,stock+8)) return false;
@@ -112,6 +181,7 @@ static bool attach_hud(Object controller, bool *rebuilt)
     Object slots = ref_at(config, 0x290);
     if (!slots || *(int *)(config+0x288) != SECTORS) return false;
     Object base = ref_at(slots, 0x10), selection = ref_at(slots, 0x30);
+    if (!base || !selection || !ref_at(base,0xb8) || !ref_at(selection,0xb8)) return false;
     Object name = ref_at(config, 0xf8), brush = ref_at(config,0xf0);
     /* The stock vertical and horizontal dividers share the same brush
        texture. Copy its tint and opacity, and lay it horizontally here. */
@@ -155,6 +225,16 @@ static bool attach_hud(Object controller, bool *rebuilt)
         hud.skill_name[i] = widget(group, 87+i, TEXT_TYPE, subtitle, 0,0,190,0,0,WRAP_TEXT);
     }
     if (!hud.title || !hud.category || !hud.prompt || !hud.pages) return false;
+    if (valor_enabled) {
+        hud.has_valor = attach_surges(group,slots,name,subtitle,brush);
+        if (!hud.has_valor) {
+            hide_surge_widgets(group);
+            write_mod_status("\r\nCould not attach Valor widgets to this wheel.",TRUE);
+            if (!outfits_enabled) return false;
+        }
+    }
+    hud.triple = ref_at(ref_at(hud.base[0],0x28),0xb8) != ref_at(base,0xb8) ||
+                 ref_at(ref_at(hud.highlight[0],0x28),0xb8) != ref_at(selection,0xb8);
     hud.title_font = *(int *)(hud.title+0x248);
     hud.category_font = *(int *)(hud.category+0x248);
     hud.stock = stock;
@@ -174,13 +254,8 @@ static void set_font_size(Object element, int font)
     resize_text(element);
 }
 
-static void paint_page(const OutfitList *list, const Wardrobe *w, int page)
+static void refresh_fonts(void)
 {
-    /* The weapon wheel's rarity brush takes its RGB from the active economy
-       settings. Preserve its own opacity, as in the stock wheel (147028c). */
-    Object manager = ref_at(game,0x8983150);
-    Object settings = manager ? ref_at(manager,0x1c0) : NULL;
-    Object palette = settings ? ref_at(settings,0) : NULL;
     /* Refresh the language/accessibility size whenever the wheel opens. */
     hud.title_font = scaled_pixels(style_font_size(ref_at(ref_at(hud.title,0x28),0xb8)));
     hud.category_font = scaled_pixels(style_font_size(ref_at(ref_at(hud.category,0x28),0xb8)));
@@ -188,6 +263,17 @@ static void paint_page(const OutfitList *list, const Wardrobe *w, int page)
         set_font_size(hud.prompt,hud.title_font);
         set_font_size(hud.pages,hud.title_font);
     }
+    if (hud.switch_hint) set_font_size(hud.switch_hint,hud.category_font);
+}
+
+static void paint_page(const OutfitList *list, const Wardrobe *w, int page)
+{
+    /* The weapon wheel's rarity brush takes its RGB from the active economy
+       settings. Preserve its own opacity, as in the stock wheel (147028c). */
+    Object manager = ref_at(game,0x8983150);
+    Object settings = manager ? ref_at(manager,0x1c0) : NULL;
+    Object palette = settings ? ref_at(settings,0) : NULL;
+    refresh_fonts();
     hud.detail_slot = -2;
     release_page_details();
     for (int i = 0; i < SECTORS; ++i) {
@@ -538,7 +624,7 @@ static void paint_selection(const OutfitList *list, int page, int sector, bool f
     visible(hud.title,title != NULL,0);
     if (*category && changed) detail_label(hud.category,category,hud.category_font);
     visible(hud.category,*category != 0,0);
-    bool can_switch = pad && allowed && list->count && controls[pad].focus.code[0] >= 0;
+    bool can_switch = pad && (focus || (allowed && list->count)) && controls[pad].focus.code[0] >= 0;
     bool locked = !allowed && list->count;
     if (can_switch) label(hud.prompt,focus_label);
     else if (locked) label(hud.prompt,"Locked");
@@ -614,18 +700,27 @@ static int sector_for(float x, float y, float deadzone)
 
 enum { POINTER_OUTSIDE = -5, POINTER_UNKNOWN = -4, POINTER_GAP = -3, POINTER_WEAPON = -2, NO_SECTOR = -1 };
 
-static int mouse_target(Point mouse)
+static int side_sector(float x, float y, float deadzone, bool valor)
+{
+    if (!valor) return sector_for(x,y,deadzone);
+    if (!isfinite(x) || !isfinite(y) || x*x+y*y < deadzone*deadzone) return NO_SECTOR;
+    float step = atan2f(x,-y)*(9/3.14159265f);
+    return ((int)floorf(step+1.5f)+SURGE_SLOTS)%SURGE_SLOTS;
+}
+
+static int mouse_target(Point mouse, bool valor)
 {
     Point centre, edge, weapon;
     Projection view;
+    Object anchor = hud.base[0][0x78] ? hud.base[0] : hud.highlight[0];
     if (!projection(&view) || !screen_point(&view,hud.root,&centre) ||
-        !screen_point(&view,hud.icon[0],&edge) || !screen_point(&view,hud.stock,&weapon)) return POINTER_UNKNOWN;
+        !screen_point(&view,anchor,&edge) || !screen_point(&view,hud.stock,&weapon)) return POINTER_UNKNOWN;
     float radius = fabsf(edge.y-centre.y);
     if (radius < 1) return POINTER_UNKNOWN;
     float x = mouse.x-centre.x, y = mouse.y-centre.y;
     /* Both rings use the same artwork and proportional hit margin. */
     float outer = radius*1.30f;
-    if (x*x+y*y <= outer*outer) return sector_for(x,y,radius*0.69f);
+    if (x*x+y*y <= outer*outer) return side_sector(x,y,radius*0.69f,valor);
     float wx = mouse.x-weapon.x, wy = mouse.y-weapon.y;
     float weapon_outer = outer/(outfit_scale*wheel_size);
     if (wx*wx+wy*wy <= weapon_outer*weapon_outer) return POINTER_WEAPON;
