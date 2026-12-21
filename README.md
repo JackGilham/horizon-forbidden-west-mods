@@ -7,9 +7,10 @@ Each mod has its own installation and configuration instructions.
 | --- | --- |
 | Climbing Assist | [README](mods/ClimbingAssist/README.txt) |
 | Extended Focus | [README](mods/ExtendedFocus/README.txt) |
+| Fluid Melee Combat (playtest) | [Controls, presets and testing](mods/FluidMeleeCombat/README.txt) |
 | Ghost Progression (playtest) | [Skills and installation](mods/GhostProgression/README.txt) |
 | Mod Settings | [README](mods/ModSettings/README.txt) |
-| Outfit Wheel | [README](mods/OutfitWheel/README.txt) |
+| Outfit and Valor Surge Wheel | [Controls and configuration](mods/OutfitWheel/README.txt) |
 | Recover Detached Machine Parts | [README](mods/RecoverDetachedMachineParts/README.txt) |
 | Second Weapon Wheel | [Controls and Inventory setup](mods/SecondWeaponWheel/README.txt) |
 | Shieldwing Glide (playtest) | [Glider and flying-mount settings](mods/ShieldwingGlide/README.txt) |
@@ -50,7 +51,7 @@ by these mods. Each of their release archives includes `MinHook-LICENSE.txt`.
 - Climbing Assist
 - Extended Focus
 - Increased Weapon Ranges
-- Outfit Wheel
+- Outfit and Valor Surge Wheel
 - Second Weapon Wheel
 - Recover Detached Machine Parts
 - Smart Stash Restock

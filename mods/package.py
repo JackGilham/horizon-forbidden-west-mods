@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parent
 MODS = {
     "UntimedHuntingGrounds": "Untimed Hunting Ground Stripes",
     "SmartStashRestock": "Smart Stash Restock",
+    "FasterCrafting": "Faster Crafting",
+    "FluidMeleeCombat": "Fluid Melee Combat",
     "RecoverDetachedMachineParts": "Recover Detached Machine Parts",
     "UpgradeShoppingList": "Upgrade Shopping List",
     "SharpshotRange": "Increased Weapon Ranges",
@@ -22,19 +24,22 @@ MODS = {
     "ModSettings": "Mod Settings",
     "WeaponTechniquesPerAmmoType": "Weapon Techniques per Ammo Type",
     "ValorSurgeSwitcher": "Valor Surge Switcher",
-    "OutfitWheel": "Outfit Wheel",
+    "OutfitWheel": "Outfit and Valor Surge Wheel",
     "SecondWeaponWheel": "Second Weapon Wheel",
     "GhostProgression": "Ghost Progression",
     "PurgewaterSnapmaw": "Purgewater Snapmaw",
 }
 MINHOOK_SHA = "172708123daa0c98d20d3a980b16a50be14af243dc95dee6f79c24193ad010e4"
-PRIVATE_MODS = {"MachineLab": ("Machine Lab", "0.1.1")}
+PRIVATE_MODS = {"MachineLab": ("Machine Lab", "0.5.1"),
+                "DualSubtitles": ("Dual Subtitles - English and French", "0.1.0")}
 RELEASES = {"UntimedHuntingGrounds": "1.0.0", "RecoverDetachedMachineParts": "1.1.0",
             "SmartStashRestock": "1.0.0", "UpgradeShoppingList": "1.5.0",
             "SharpshotRange": "2.1.1", "ExtendedFocus": "1.8.2",
-            "ClimbingAssist": "1.0.0", "WeaponTechniquesPerAmmoType": "1.0.0", "OutfitWheel": "1.1.1",
-            "SecondWeaponWheel": "1.1.1"}
+            "ClimbingAssist": "1.0.0", "WeaponTechniquesPerAmmoType": "1.0.0",
+            "OutfitWheel": "1.2.1", "SecondWeaponWheel": "1.1.1"}
 PLAYTEST_VERSIONS = {"ModSettings": "0.2.2", "CliffRoutePrototype": "0.2.2",
+                     "FasterCrafting": "0.1.1",
+                     "FluidMeleeCombat": "0.17.0",
                      "ValorSurgeSwitcher": "0.5.2", "GhostProgression": "0.2.1",
                      "PurgewaterSnapmaw": "0.2.7", "ShieldwingGlide": "1.2.0"}
 
@@ -60,7 +65,10 @@ def main():
     parser.add_argument("zig", type=Path)
     parser.add_argument("minhook_zip", type=Path, help="upstream MinHook v1.3.4 source ZIP")
     parser.add_argument("--only", choices=[*MODS, *PRIVATE_MODS])
+    parser.add_argument("--uds-zip", type=Path, help="Universal Dual Subtitles v1.0 French Secondary ZIP")
     args = parser.parse_args()
+    if (args.only == "DualSubtitles") != (args.uds_zip is not None):
+        parser.error("Use --only DualSubtitles and --uds-zip together")
     zig = str(args.zig.resolve())
     if subprocess.check_output([zig, "version"], text=True).strip() != "0.14.1":
         raise ValueError("Expected Zig 0.14.1")
@@ -81,7 +89,7 @@ def main():
             filename.parent.mkdir(exist_ok=True)
             flags = [zig, "cc", "-target", "x86_64-windows-gnu", "-std=c11", "-Os",
                      "-shared", "-s", "-Wall", "-Wextra", "-Werror"]
-            dependency = name in {"SmartStashRestock", "RecoverDetachedMachineParts",
+            dependency = name in {"SmartStashRestock", "FasterCrafting", "FluidMeleeCombat", "RecoverDetachedMachineParts", "DualSubtitles",
                                   "UpgradeShoppingList", "ExtendedFocus", "ClimbingAssist", "SharpshotRange",
                                   "WeaponTechniquesPerAmmoType", "CliffRoutePrototype", "ValorSurgeSwitcher",
                                   "OutfitWheel", "SecondWeaponWheel", "GhostProgression", "PurgewaterSnapmaw", "MachineLab"}
@@ -91,6 +99,11 @@ def main():
                     flags.append(str(dep / "src" / unit))
             template = (ROOT / "version.rc.in").read_text(encoding="utf-8")
             rc = tmp / (name + ".rc")
+            if name == "DualSubtitles":
+                from DualSubtitles.pack import compile_pair
+                table = tmp / "en-fr.bin"
+                table.write_bytes(compile_pair(args.uds_zip))
+                template += f'\n201 RCDATA "{table.as_posix()}"\n'
             if name == "PurgewaterSnapmaw":
                 assets = ROOT / name / "assets"
                 for number, asset in enumerate(("graph.pws", "links.pws", "payload.pwr"), 201):
@@ -131,6 +144,8 @@ def main():
             if name == "GhostProgression":
                 for unit in ("Progression", "Effects", "Damage", "SkillMenu", "Picker", "Dialog"):
                     flags.append(str(ROOT / name / (unit + ".c")))
+            if name == "OutfitWheel":
+                flags.append(str(ROOT / "ValorSurgeSwitcher" / "WheelSound.c"))
             if name == "ValorSurgeSwitcher":
                 for unit in ("Shortlist", "SkillMenu", "WheelSound", "SurgeHover", "DetailsPanel", "SurgeRow", "RowInput"):
                     flags.append(str(ROOT / name / (unit + ".c")))

@@ -10,7 +10,7 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 
-def verify_texture_stream(module, resource_id):
+def read_resource(module, resource_id):
     kernel = ctypes.WinDLL("kernel32")
     kernel.FindResourceW.restype = kernel.LoadResource.restype = kernel.LockResource.restype = ctypes.c_void_p
     handle = ctypes.c_void_p(module._handle)
@@ -20,8 +20,13 @@ def verify_texture_stream(module, resource_id):
     loaded = ctypes.c_void_p(kernel.LoadResource(handle, resource))
     assert loaded.value
     address = kernel.LockResource(loaded)
-    assert address and count >= 56
-    recipe = ctypes.string_at(address, count)
+    assert address and count
+    return ctypes.string_at(address, count)
+
+
+def verify_texture_stream(module, resource_id):
+    recipe = read_resource(module, resource_id)
+    assert len(recipe) >= 56
     magic, length, commands, digest, literal, offset, size = struct.unpack_from("<4sII32sIII", recipe)
     dsar = recipe[56:]
     assert (magic, commands, literal, offset) == (b"PWR1", 1, 0xffffffff, 0)
@@ -43,27 +48,183 @@ def verify(archive_path):
         files = config.findall("requiredInstallFiles/file")
         version_tuple = tuple(map(int, version.split(".")))
         weapon_ranges = title in ("Weapon Ranges", "Increased Weapon Ranges")
-        has_config = (weapon_ranges or title in ("Sharpshot Range", "Shieldwing Glide", "Climbing Assist", "Outfit Wheel", "Second Weapon Wheel") or (title == "Extended Focus" and version_tuple >= (1, 1, 0))
+        combined_wheel = title == "Outfit and Valor Surge Wheel"
+        outfit_wheel = combined_wheel or title == "Outfit Wheel"
+        # The combined release replaces the old wheel in place, including its INI.
+        stem = "OutfitWheel" if outfit_wheel else title.replace(" ", "")
+        has_config = (weapon_ranges or outfit_wheel or title in ("Sharpshot Range", "Shieldwing Glide", "Climbing Assist", "Second Weapon Wheel", "Faster Crafting", "Fluid Melee Combat") or (title == "Extended Focus" and version_tuple >= (1, 1, 0))
                       or (title == "Valor Surge Switcher" and version_tuple >= (0, 3, 0))
                       or (title == "Upgrade Shopping List" and version_tuple >= (1, 4, 0))
                       or (title == "Recover Detached Machine Parts" and version_tuple >= (1, 1, 0)))
         assert len(files) == (2 if has_config else 1)
         if has_config:
-            settings = "plugins/" + ("WeaponRanges" if weapon_ranges else title.replace(" ", "")) + ".ini"
+            settings = "plugins/" + ("WeaponRanges" if weapon_ranges else stem) + ".ini"
             assert files[1].get("source") == files[1].get("destination") == settings.replace("/", chr(92))
             defaults = {"Sharpshot Range": [b"RangeMetres=120"], "Recover Detached Machine Parts": [b"RangeMetres=75"],
                         "Upgrade Shopping List": [b"[Display]", b"ShowAllParts=0"],
-                        "Outfit Wheel": [b"OutfitModifier=Shift" if version_tuple >= (0, 1, 1) else b"SwitchWheel=G",
-                                         b"NextPage=B", b"SwitchWheel=LeftStick", b"NextPage=RightStick"],
                         "Valor Surge Switcher": [b"PreviousSurge=T", b"NextSurge=Y",
                                                  b"PreviousSurge=DPadUp", b"NextSurge=DPadDown"],
                         "Extended Focus": [b"HighlightSeconds=5"], "Shieldwing Glide": [b"[Shieldwing]", b"Gravity=-1"],
                         "Climbing Assist": [b"[Climbing]", b"UpwardSidewaysMetres=0.40", b"CameraScoreMultiplier=0.75",
                                             b"TargetHoldSeconds=0.15"]}
-            if title == "Outfit Wheel" and version_tuple >= (1, 1, 0):
+            if outfit_wheel:
+                defaults[title] = [b"OutfitModifier=Shift" if version_tuple >= (0, 1, 1) else b"SwitchWheel=G",
+                                   b"NextPage=B", b"SwitchWheel=LeftStick", b"NextPage=RightStick"]
+            if combined_wheel:
+                readme = archive.read("README.txt").decode("utf-8")
+                assert readme.splitlines()[0] == f"{title} {version}"
+                assert "[Wheels]\nOutfits=1\nValorSurges=0" in readme.replace("\r\n", "\n")
+            if outfit_wheel and version_tuple >= (1, 1, 0):
                 ini = ConfigParser(interpolation=None)
                 ini.read_string(archive.read(settings).decode("ascii"))
                 assert ini["Display"].getfloat("ScalePercent") == 100
+                if combined_wheel or version_tuple >= (1, 9, 1):
+                    assert ini["Wheels"]["RememberCategory"] == "On"
+                if combined_wheel or version_tuple >= (1, 9, 0):
+                    assert ini["Wheels"].getboolean("Outfits") and ini["Wheels"].getboolean("ValorSurges")
+                    assert ini["Keyboard"]["SwitchCategory"] == "T"
+                    assert ini["Controller"]["SwitchCategory"] == "DPadUp"
+                    assert [n for n in archive.namelist() if n.startswith("plugins/")] == [
+                        "plugins/OutfitWheel.dll", "plugins/OutfitWheel.ini"]
+            if title == "Fluid Melee Combat":
+                ini = ConfigParser(interpolation=None)
+                ini.read_string(archive.read(settings).decode("ascii"))
+                assert ini["Combat"]["Preset"] == "Fluid"
+                if version_tuple >= (0, 6, 0):
+                    assert ini["Keyboard"]["Parry"] == ("CapsLock" if version_tuple >= (0, 8, 0) else "Mouse4")
+                    assert ini["Controller"]["Parry"] == "Unbound"
+                    arc = 180 if version_tuple >= (0, 10, 0) else 120
+                    window, cooldown = (220, 1000) if version_tuple >= (0, 12, 2) else (200, 600)
+                    follow = 100
+                    if version_tuple >= (0, 14, 0):
+                        window, follow = 350, 350
+                        assert ini["Parry"].getboolean("AIBreather")
+                        assert ini["Parry"].getboolean("HoldGuard")
+                    if version_tuple >= (0, 16, 0):
+                        arc = 360
+                        assert ini["Parry"].getint("GuardCostPercent") == 30
+                    for key, expected in (("WindowMs", window), ("CooldownMs", cooldown), ("FrontArcDegrees", arc),
+                                          ("FollowThroughMs", follow), ("StaggerSeverity", 75),
+                                          ("CounterWindowMs", 1200), ("CounterBonusPercent", 50)):
+                        assert ini["Parry"].getint(key) == expected
+                    for key in ("InterruptSwing", "ShieldwingEffect", "ImpactFlash", "StaggerHumans",
+                                "StaggerLight", "StaggerMedium"):
+                        assert ini["Parry"].getboolean(key)
+                    assert ini["Parry"].getint("ShieldwingMs") == 180
+                    assert ini["Parry"].getint("ExitWindowMs") == 120
+                    if version_tuple >= (0, 13, 0):
+                        assert ini["Parry"].getboolean("CancelOnSpearAttack")
+                        for key, expected in (("SuccessCooldownMs", 300), ("TraceAfterMs", 600),
+                                              ("ImpactPauseMs", 45), ("DirectionalBlockPercent", 100),
+                                              ("ShieldTiltDegrees", 18), ("FlashSpreadPercent", 100),
+                                              ("HeavyCompressionPercent", 45)):
+                            assert ini["Parry"].getint(key) == expected
+                    if version_tuple >= (0, 9, 0):
+                        assert ini["Parry"].getboolean("ImpactSound")
+                        assert ini["Parry"].getint("CueRetryMs") == 100
+                        assert ini["Parry"].getint("BlockBlendMs") == (45 if version_tuple >= (0, 11, 0) else 110)
+                        assert ini["Parry"].getfloat("EffectHeight") == 1.35
+                        assert ini["Parry"].getfloat("EffectForward") == .65
+                        assert ini["Parry"].getfloat("EffectLeft") == .38
+                    else:
+                        assert ini["Parry"].getfloat("EffectHeight") == 1.15
+                        assert ini["Parry"].getfloat("EffectForward") == .55
+                features = (
+                    "dodgereserve", "unlimiteddodges", "extendedroll", "activerecovery",
+                    "attackcancels", "lightimpact", "lighthandling", "directionalswitch")
+                if version_tuple >= (0, 2, 0):
+                    features += ("shorterknockdowns", "windupcancels", "speardamage")
+                    assert ini["Spear"].getint("BaseDamageBonusPercent") == 50
+                    assert ini["Recovery"].getint("MaxKnockdownMs") == 550
+                    assert ini["Recovery"].getint("FreshInputMs") == 250
+                    assert ini["Recovery"].getint("StandUpCutPercent") == 70
+                    assert ini["Recovery"].getint("LongStandUpCutPercent") == 70
+                    if version_tuple >= (0, 3, 0):
+                        features += ("grounddodge", "activehitcancels")
+                        assert ini["Attack"].getint("WindupDelayMs") == 0
+                        assert ini["Attack"].getint("MissRecoveryMs") == 0
+                        assert ini["Attack"].getint("HeavyCutPercent") == 100
+                        assert ini["Recovery"].getint("GroundedDelayMs") == 180
+                        if version_tuple >= (0, 4, 0):
+                            features += ("directrollcancel", "attackspeed")
+                            assert ini["Attack"].getint("SpeedBonusPercent") == 15
+                            if version_tuple >= (0, 5, 0):
+                                assert ini["Dodge"].getint("RampMs") == 60
+                                assert ini["Dodge"].getint("TaperMs") == 420
+                            else:
+                                assert ini["Dodge"].getint("RampMs") == 90
+                            assert ini["Dodge"].getint("CatchUpPercent") == 75
+                            assert ini["Dodge"].getint("CatchUpSpeed") == 6
+                            assert ini["Dodge"].getint("CatchUpEaseMs") == 100
+                        else:
+                            assert ini["Dodge"].getint("RampMs") == 180
+                        assert ini["Dodge"].getint("ExtraTravelPercent") == 50
+                        assert ini["Dodge"].getint("RequestPulseMs") == 160
+                    else:
+                        assert ini["Attack"].getint("WindupDelayMs") == 50
+                        assert ini["Attack"].getint("MissRecoveryMs") == 100
+                        assert ini["Attack"].getint("HeavyCutPercent") == 70
+                    assert ini["Dodge"].getint("HoldMs") == 250
+                else:
+                    assert ini["Recovery"].getint("FreshInputMs") == 150
+                    assert ini["Attack"].getint("HeavyCutPercent") == 30
+                if version_tuple >= (0, 6, 0):
+                    features += ("parry",)
+                if version_tuple >= (0, 7, 0):
+                    features += ("airdodge", "directgroundroll")
+                    assert ini["Dodge"].getint("ExtraInvulnerabilityMs") == 100
+                    assert ini["AirDodge"].getfloat("DistanceMetres") == (2.4 if version_tuple >= (0, 8, 0) else 1.5)
+                    assert ini["AirDodge"].getint("DurationMs") == 200
+                    assert ini["AirDodge"].getint("DeadzonePercent") == 15
+                    assert ini["Parry"].getboolean("Animation")
+                    if version_tuple >= (0, 15, 0):
+                        assert ini["Parry"]["ShieldMotion"] == "Blast"
+                    rise, fade = (110, 180) if version_tuple >= (0, 9, 0) else (80, 120)
+                    if (0, 11, 0) <= version_tuple < (0, 12, 0):
+                        rise = 85
+                    for key, expected in (("RaiseMs", rise), ("DeflectMs", 230), ("LowerMs", fade),
+                                          ("AnimationPercent", 90)):
+                        assert ini["Parry"].getint(key) == expected
+                if version_tuple >= (0, 8, 0):
+                    features += ("earlygetup",)
+                    assert ini["Recovery"].getint("MinimumFloorMs") == 250
+                if version_tuple >= (0, 10, 0):
+                    features += ("slamrecovery",)
+                    assert ini["Dodge"].getint("SlamDelayMs") == 0
+                    assert ini["Parry"].getboolean("ShieldwingModel")
+                    assert ini["Parry"].getfloat("ShieldWidthMetres") == 2.24
+                    assert ini["Parry"].getint("ShieldImpactMs") == (190 if version_tuple >= (0, 11, 0) else 120)
+                    assert ini["Parry"].getint("ShieldCollapseMs") == (100 if version_tuple >= (0, 12, 0) else 50)
+                    assert ini["Parry"].getint("ImpactLifetimeMs") == 1000
+                if version_tuple >= (0, 11, 0):
+                    for key, expected in (("StepMetres", .25), ("StepMs", 150), ("ArmDrivePercent", 95),
+                                          ("TorsoDrivePercent", 100), ("ShieldPulsePercent", 12),
+                                          ("ShieldRecoilMetres", .08), ("ImpactRiseMs", 40),
+                                          ("ImpactSettleMs", 120), ("FlashForwardMetres", .1)):
+                        assert ini["Parry"].getfloat(key) == expected
+                if version_tuple >= (0, 12, 0):
+                    assert ini["Parry"].getint("FootworkPercent") == 100
+                    assert ini["Parry"].getint("FloorGraceMs") == (70 if version_tuple >= (0, 12, 1) else 0)
+                assert dict(ini["Features"]) == dict.fromkeys(features, "Auto")
+                assert ini["Combat"].getboolean("Diagnostics")
+                assert ini["Dodge"].getint("Reserve") == 150
+                assert ini["Spear"].getint("LightImpactMs") == 100
+                assert sorted(archive.namelist()) == sorted([
+                    "plugins/FluidMeleeCombat.dll", settings, "MinHook-LICENSE.txt",
+                    "README.txt", "fomod/info.xml", "fomod/ModuleConfig.xml"])
+                defaults[title] = []
+            if title == "Faster Crafting":
+                ini = ConfigParser(interpolation=None)
+                ini.read_string(archive.read(settings).decode("ascii"))
+                sections = ["Ammo", "Tools"]
+                if version_tuple >= (0, 1, 1):
+                    sections.append("Workbench")
+                    assert ini["Workbench"]["Enabled"] == "On"
+                assert ini.sections() == sections
+                for section in ini.sections():
+                    assert ini[section].getfloat("SpeedMultiplier") == 2.0
+                    assert ini[section]["CraftToLimit"] == "On"
+                defaults[title] = []
             if title == "Second Weapon Wheel":
                 settings_ini = ConfigParser(interpolation=None)
                 settings_ini.read_string(archive.read(settings).decode("ascii"))
@@ -115,11 +276,18 @@ def verify(archive_path):
         name = entry.get("source").replace(chr(92), "/")
         dll_stems = {"Untimed Hunting Ground Stripes": "UntimedHuntingGrounds",
                      "Untimed Arena Medals": "UntimedArena",
+                     "Dual Subtitles - English and French": "DualSubtitles",
                      "Weapon Techniques per Ammo Type": "WeaponTechniquesPerAmmoType"}
-        stem = "SharpshotRange" if weapon_ranges else dll_stems.get(title, title.replace(" ", ""))
+        stem = "SharpshotRange" if weapon_ranges else dll_stems.get(title, stem)
         assert name == "plugins/" + stem + ".dll"
         module = ctypes.WinDLL(str(Path(archive.extract(name, temp)).resolve()))
         try:
+            if stem == "DualSubtitles":
+                assert sorted(archive.namelist()) == sorted([
+                    name, "README.txt", "MinHook-LICENSE.txt", "fomod/info.xml", "fomod/ModuleConfig.xml"])
+                table = read_resource(module, 201)
+                assert struct.unpack_from("<4sI", table) == (b"UDS1", 57010)
+                assert sha256(table).hexdigest() == "86536aaf0be9fbcea8c478995156a3de4a6e7c2770591473a3cc6bd7c267c1e7"
             if title == "Purgewater Snapmaw" and version_tuple >= (0, 2, 3):
                 verify_texture_stream(module, 204)
                 if version_tuple >= (0, 2, 6):
