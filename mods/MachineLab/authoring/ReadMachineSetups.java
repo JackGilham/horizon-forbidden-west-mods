@@ -167,7 +167,7 @@ public class ReadMachineSetups extends HFWTypeReader {
             }
         }
     }
-    private void extract(Path game, Path cache, Path path) throws Exception {
+    final void extract(Path game, Path cache, Path path) throws Exception {
         boolean privateGraph = cache != null;
         Path packageDir = game.resolve("LocalCacheWinGame/package");
         Path file = privateGraph ? cache.resolve("field_graph.core") : packageDir.resolve("streaming_graph.core");
@@ -195,27 +195,31 @@ public class ReadMachineSetups extends HFWTypeReader {
             for (String f : image.files()) if (Files.isRegularFile(provider.resolvePath(f))) mount.invoke(storage, f);
             graph = (StreamingGraph)Class.forName(pkg+"StreamingGraphImpl").getConstructor(HFW.StreamingGraphResource.class, st, TypeFactory.class)
                     .newInstance(image, storage, types);
-            var components = new HashSet<Integer>();
-            var candidateGroups = new TreeSet<Integer>();
-            for (var group : graph.groups()) {
-                for (var type : group.types()) {
-                    switch (type.name()) {
-                        case "CollectableRobotComponentResource" -> { components.add(group.id()); candidateGroups.add(group.id()); }
-                        case "CollectableRobot", "CollectableRobotGroupResource", "CollectableTypeContainer" -> candidateGroups.add(group.id());
-                    }
+            scan(graph, storageHandle, types, out);
+            if (out.checkError()) throw new IOException("Incomplete catalogue export");
+        }
+    }
+
+    void scan(StreamingGraph source, Object handle, TypeFactory factory, PrintWriter out) throws Exception {
+        var components = new HashSet<Integer>();
+        var candidateGroups = new TreeSet<Integer>();
+        for (var group : graph.groups()) {
+            for (var type : group.types()) {
+                switch (type.name()) {
+                    case "CollectableRobotComponentResource" -> { components.add(group.id()); candidateGroups.add(group.id()); }
+                    case "CollectableRobot", "CollectableRobotGroupResource", "CollectableTypeContainer" -> candidateGroups.add(group.id());
                 }
             }
-            for (int group : components) {
-                for (var parent : graph.group(group).superGroups())
-                    if (parent.types().stream().anyMatch(t -> t.name().equals("SpawnSetup"))) candidateGroups.add(parent.id());
-            }
-            for (int group : candidateGroups) decode(graph.group(group));
-            for (int group : new ArrayList<>(descriptions)) decode(graph.group(group));
-            for (int group : new ArrayList<>(neededText)) decode(graph.group(group));
-            emitRoots();
-            if (out.checkError()) throw new IOException("Incomplete catalogue export");
-            System.out.println("Read " + readGroups.size() + " retail resource groups into " + path);
         }
+        for (int group : components) {
+            for (var parent : graph.group(group).superGroups())
+                if (parent.types().stream().anyMatch(t -> t.name().equals("SpawnSetup"))) candidateGroups.add(parent.id());
+        }
+        for (int group : candidateGroups) decode(graph.group(group));
+        for (int group : new ArrayList<>(descriptions)) decode(graph.group(group));
+        for (int group : new ArrayList<>(neededText)) decode(graph.group(group));
+        emitRoots();
+        System.out.println("Read " + readGroups.size() + " retail resource groups");
     }
     public static void main(String[] args) throws Exception {
         if (args.length != 3) throw new IllegalArgumentException("Expected game, stock or 0.2.3 cache, and output TSV");

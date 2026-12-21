@@ -8,12 +8,7 @@
 
 static SRWLOCK lock = SRWLOCK_INIT;
 static LabView view;
-static struct {
-    LabAction action;
-    unsigned epoch;
-    BYTE setup[16], root[16];
-    const char *name;
-} request;
+static LabRequest request;
 static BYTE *image, *last_actor;
 static BYTE last_id[16];
 static BYTE *(*local_player)(int);
@@ -41,19 +36,18 @@ void lab_set_tool(bool godmode, bool enabled)
     ReleaseSRWLockExclusive(&lock);
 }
 
-bool lab_action(LabAction action, unsigned epoch, const BYTE *setup, const BYTE *root, const char *name)
+bool lab_action(LabRequest command)
 {
     AcquireSRWLockExclusive(&lock);
-    bool accepted = view.in_world && view.epoch == epoch && !view.pending &&
-        (action == LAB_REMOVE ? view.can_remove : (view.can_spawn && setup && root && name));
+    bool accepted = view.in_world && view.epoch == command.epoch && !view.pending &&
+        ((command.action == LAB_REMOVE && view.can_remove) ||
+         (command.action == LAB_SPAWN && view.can_spawn && command.setup && command.root && command.name &&
+          (!lab_changes(&command.build) || view.can_build) && (!command.build.ride || view.can_ride) &&
+          (!has_donors(&command.build) || view.can_swap)) ||
+         (command.action == LAB_MATERIAL && view.can_material && command.material &&
+          command.quantity > 0 && command.quantity <= LAB_QUANTITY_LIMIT));
     if (accepted) {
-        request.action = action;
-        request.epoch = epoch;
-        request.name = name;
-        if (action == LAB_SPAWN) {
-            memcpy(request.setup, setup, 16);
-            memcpy(request.root, root, 16);
-        }
+        request = command;
         view.pending = true;
     }
     ReleaseSRWLockExclusive(&lock);
@@ -100,11 +94,20 @@ static void tick(BYTE *module)
 
     if (run && spawn_ready) {
         if (request.action == LAB_SPAWN) {
-            bool accepted = ml_spawn_request(request.setup, request.root);
+            int changes = lab_changes(&request.build);
+            bool accepted = changes || request.build.ride ? ml_build_request(request.setup, request.root, request.build) :
+                                      ml_spawn_request(request.setup, request.root);
             char text[384];
-            snprintf(text, sizeof text, "%s: %s", accepted ? "Requested spawn" : "Spawn declined", request.name);
+            snprintf(text, sizeof text, "%s: %s | %d part changes%s", accepted ? "Requested spawn" : "Spawn declined",
+                     request.name, changes, request.build.ride ? " | Mount requested" : "");
             log_event(text);
-        } else {
+        } else if (request.action == LAB_MATERIAL) {
+            bool accepted = ml_material_request(request.material, request.quantity);
+            char text[384];
+            snprintf(text, sizeof text, "%s %d x %s", accepted ? "Requested" : "Declined",
+                     request.quantity, request.material->name);
+            log_event(text);
+        } else if (request.action == LAB_REMOVE) {
             log_event(ml_remove_last() ? "Requested removal of last lab spawn." : "No lab spawn available to remove.");
         }
     }
@@ -126,11 +129,19 @@ static void tick(BYTE *module)
         snprintf(old_status, sizeof old_status, "%s", status);
         log_event(old_status);
     }
+    char combat_summary[180];
+    if (spawn_ready && ml_combat_report(combat_summary,sizeof combat_summary)) log_event(combat_summary);
     bool ready = spawn_ready && actor && ml_spawn_available();
     bool remove = ready && ml_spawn_can_remove();
     AcquireSRWLockExclusive(&lock);
     if (run) view.pending = false;
     view.can_spawn = ready;
+    view.can_build = spawn_ready && ml_build_supported();
+    view.can_swap = spawn_ready && ml_swap_supported();
+    view.can_fire = spawn_ready && ml_fire_supported();
+    view.can_tear = spawn_ready && ml_tear_supported();
+    view.can_ride = spawn_ready && ml_riding_supported();
+    view.can_material = ready && ml_material_supported();
     view.can_remove = remove;
     view.god_available = tools.god_available;
     view.ammo_available = tools.ammo_available;
@@ -190,10 +201,16 @@ static void start(void)
         MH_RemoveHook(target);
         report("Machine Lab: gameplay callback unavailable.\r\n"); return;
     }
+    ml_weapon_log(log_event);
     spawn_ready = ml_spawn_init(image);
     tools_ready = machine_player_tools_init(image);
-    report("Machine Lab 0.1.1 | F6 toggles the live machine picker.\r\n");
+    report("Machine Lab 0.5.1 | F6 opens the lab. F2 edits parts. F5 swaps components. F3 opens saved builds.\r\n");
     if (!spawn_ready) log_event("Machine streaming callbacks unavailable on this installation.");
+    else if (!ml_build_supported()) log_event("Part controls unavailable on this installation.");
+    else if (!ml_swap_supported()) log_event("Component replacement checks did not match this installation.");
+    if (spawn_ready && !ml_fire_supported()) log_event("Donor fire unavailable. Weapon checks did not match.");
+    if (spawn_ready && !ml_tear_supported()) log_event("Donor drops unavailable. Tear graph hooks inactive.");
+    if (spawn_ready && !ml_material_supported()) log_event("Material inventory checks did not match this installation.");
     if (!tools_ready) log_event("Player control checks did not match this installation.");
 }
 

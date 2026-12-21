@@ -16,8 +16,8 @@ MH_STATUS WINAPI MH_CreateHook(LPVOID target, LPVOID replacement, LPVOID *origin
 MH_STATUS WINAPI MH_EnableHook(LPVOID target) { (void)target; return MH_ERROR_NOT_CREATED; }
 MH_STATUS WINAPI MH_RemoveHook(LPVOID target) { (void)target; return MH_ERROR_NOT_CREATED; }
 
-enum { MAX_TESTS = 12 };
-static _Alignas(16) BYTE actor[0x400], points[MAX_TESTS][0x240], entities[MAX_TESTS][80], setup[80], collection[80];
+enum { MAX_TESTS = 100 };
+static _Alignas(16) BYTE actor[0x400], points[MAX_TESTS][0x240], entities[MAX_TESTS][0x300], setup[80], collection[80];
 static _Alignas(16) BYTE proxies[MAX_TESTS][32], locators[MAX_TESTS][64];
 static BYTE *alive[MAX_TESTS], **registered[MAX_TESTS];
 static void *methods[10], **manager_vtable = methods, **second_manager_vtable = methods;
@@ -58,12 +58,18 @@ static void resolve_stub(BYTE *manager, BYTE **ticket, BYTE priority)
     CHECK(manager == (BYTE *)&manager_vtable && ticket == registered[issued - 1] && priority == 5);
 }
 
+static void check_release_order(const BYTE *uuid);
 static void clear_stub(BYTE **ticket)
 {
     for (int i = 0; i < issued; ++i) {
         if (proxies[i] != *ticket) continue;
         CHECK(registered[i] == ticket);
         registered[i] = NULL;
+        bool last=true;
+        for (int j=0;j<issued;++j) {
+            if (registered[j] && !memcmp(locators[j]+0x10,locators[i]+0x10,16)) last=false;
+        }
+        if (last) check_release_order(locators[i]+0x10);
         ++retired;
         return;
     }
@@ -83,7 +89,10 @@ static void release_stub(BYTE *obj)
 {
     LONG refs = InterlockedDecrement((LONG *)(obj + 0x18));
     CHECK(refs >= 0);
-    if (obj != setup && !refs) drop((BYTE **)(obj + 0x150));
+    if (!refs && *(BYTE **)obj==lab.game+0x18c1498) {
+        drop((BYTE **)(obj+0x20));
+        drop((BYTE **)(obj+0x40));
+    } else if (obj != setup && !refs) drop((BYTE **)(obj + 0x150));
 }
 
 static void transform_stub(BYTE *point, const Placement *placement)
@@ -105,7 +114,7 @@ static bool ray_stub(const double *top, const double *bottom, int layer, const B
 
 static void spawn_stub(BYTE *point)
 {
-    CHECK(*(BYTE **)(point + 0x150) == setup && !point[0x88] && !point[0x89]);
+    CHECK(!memcmp(*(BYTE **)(point + 0x150)+8,id,16) && !point[0x88] && !point[0x89]);
     memset(entities[point_index(point)] + 8, created, 16);
 }
 
@@ -129,6 +138,13 @@ static void spawn_successfully(void)
     step(actor);
     CHECK(!ml_spawn_busy() && ml_spawn_can_remove());
 }
+
+#include "machine_lab_materials.h"
+#include "machine_lab_fitting.h"
+#include "machine_lab_donors.h"
+#include "machine_lab_riding.h"
+#include "machine_lab_bristleback.h"
+#include "machine_lab_combat.h"
 
 int main(void)
 {
@@ -224,10 +240,17 @@ int main(void)
     CHECK(ml_spawn_request(id, root));
     step(NULL);
     CHECK(!ml_spawn_busy() && retired == issued && *(LONG *)(setup + 0x18) == 1);
+    step(actor);
+    spawn_successfully();
+    test_materials();
+    test_fitting(chosen);
+    test_donors(chosen);
+    test_bristleback();
+    test_combat();
+    test_riding();
     /* Old manager misses unloading its copy and later publishes stale events.
        Neither event may expose that setup in the replacement manager. */
-    *(void **)(lab.game + 0x8982a88) = &second_manager_vtable;
-    step(actor);
+    test_manager_retirement();
     CHECK(!chosen->resident);
     observe((BYTE *)&manager_vtable, &group, true);
     CHECK(!chosen->resident);
@@ -238,6 +261,6 @@ int main(void)
     CHECK(!chosen->resident);
     DeleteCriticalSection((void *)(actor + 0x298));
     VirtualFree(lab.game, 0, MEM_RELEASE);
-    puts("Machine Lab spawn fixture passed.");
+    puts("Machine Lab machine and material streaming, inventory, stash and cancellation passed.");
     return 0;
 }
