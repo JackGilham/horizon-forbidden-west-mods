@@ -188,5 +188,5 @@ void wheel_sound_remove(void)
         }
         if (restored) { image = NULL; return; }
     }
-    OutputDebugStringA("Valor Surge Switcher: could not remove all sound hooks during startup rollback.");
+    OutputDebugStringA("Valor Surge audio: could not remove all sound hooks during startup rollback.");
 }
