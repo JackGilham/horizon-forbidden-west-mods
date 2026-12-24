@@ -166,7 +166,7 @@ static bool configure(Settings *c, const wchar_t *name)
     c->hold = tune(L"Dodge", L"HoldMs", 250, 90, 400) / 1000;
     c->travel = tune(L"Dodge", L"ExtraTravelPercent", 50, 0, 75) / 100;
     c->protection = c->extended && c->travel>0
-        ? tune(L"Dodge", L"ExtraInvulnerabilityMs", 100, 0, 250) / 1000 : 0;
+        ? tune(L"Dodge", L"ExtraInvulnerabilityMs", 175, 0, 250) / 1000 : 0;
     c->air_distance = tune(L"AirDodge", L"DistanceMetres", 2.4f, .1f, 3);
     c->air_time = tune(L"AirDodge", L"DurationMs", 200, 100, 500) / 1000;
     c->air_deadzone = tune(L"AirDodge", L"DeadzonePercent", 15, 0, 80) / 100;

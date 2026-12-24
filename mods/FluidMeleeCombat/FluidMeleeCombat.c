@@ -419,7 +419,7 @@ static void start(void)
         return;
     }
     char status[1792];
-    snprintf(status,sizeof status,"Fluid Melee Combat 0.17.0 ready. Preset %ls\r\n"
+    snprintf(status,sizeof status,"Fluid Melee Combat 0.17.1 ready. Preset %ls\r\n"
              "Parry same-chain protection %.0f ms, AI breather %d, hold guard %d, guard cost %g%% of severity\r\n"
              "Parry success cooldown %.0f ms, spear cancel %d, follow-up trace %.0f ms, pause %.0f ms\r\n"
              "Parry directional %.0f%%, tilt %.0f degrees, flash spread %.0f%%, heavy compression +%.0f%%\r\n"

@@ -845,8 +845,9 @@ static void image_test(const wchar_t *path)
     game[0xa6da10]^=1; cfg.step_distance=.25f; cfg.extended=true;
     game[0x11dd150]^=1; assert(!compatible()); cfg.air_dodge=false; assert(compatible());
     game[0x11dd150]^=1; cfg.air_dodge=true;
+    float protection=cfg.protection;
     game[0x94e030]^=1; assert(!compatible()); cfg.protection=0; assert(compatible());
-    game[0x94e030]^=1; cfg.protection=.1f;
+    game[0x94e030]^=1; cfg.protection=protection;
     game[0x87f350]^=1; assert(!compatible()); cfg.parry_pose=false; assert(compatible());
     game[0x87f350]^=1; cfg.parry_pose=true;
     game[0x2dddf0]^=1; assert(!compatible()); cfg.shield=false; assert(compatible());

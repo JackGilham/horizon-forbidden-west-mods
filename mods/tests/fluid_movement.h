@@ -124,18 +124,46 @@ static void protection_tests(void)
     puti(event,0x10,2029); on_roll_event(dodge,event); assert(!protected_actor);
     puti(event,0x10,1029); on_roll_event(dodge,event);
     on_damage(actor,packet); assert(deliveries==2);
-    now(61.199); on_roll_event(dodge,event); on_damage(actor,packet); assert(deliveries==2 && messages==5);
+    now(61.274); on_roll_event(dodge,event); on_damage(actor,packet); assert(deliveries==2 && messages==5);
     on_damage(foe,packet); assert(deliveries==3);
     puti(packet,8,2); on_damage(actor,packet); puti(packet,8,0);
     source[0x48]=14; on_damage(actor,packet); source[0x48]=7;
     putp(source,0x90,actor+0x20); on_damage(actor,packet); putp(source,0x90,foe+0x20);
     assert(deliveries==6);
-    now(61.201); on_damage(actor,packet); assert(deliveries==7);
+    now(61.275); on_damage(actor,packet); assert(deliveries==7);
     InterlockedIncrement(&roll_generation); now(62); on_roll_event(dodge,event);
     now(62.04); track_boost(actor,true,62.04); on_damage(actor,packet); assert(deliveries==7);
     actor[8]^=1; on_damage(actor,packet); actor[8]^=1; assert(deliveries==8);
     InterlockedIncrement(&roll_generation); on_damage(actor,packet); assert(deliveries==9);
-    track_boost(actor,false,62.1); rolling=false;
+    track_boost(actor,false,62.1);
+    /* Simulate different update rates. Keep the native end at the first
+       sample after 367 ms, then check a fixed deadline from that event. */
+    const int rates[]={30,60,73,120,144};
+    for (unsigned i=0;i<ARRAYSIZE(rates);++i) {
+        int hz=rates[i];
+        double start=63+i, end=start+ceil(.367*hz)/hz;
+        Roll roll={0};
+        InterlockedIncrement(&roll_generation);
+        for (int n=1;n<=hz/3;++n) {
+            double time=start+(double)n/hz;
+            bool armed=roll.extended;
+            Vector velocity_sample={0,8,0,0};
+            extend(&roll,(uintptr_t)actor,time,1.f/hz,true,true,&velocity_sample);
+            if (!armed && roll.extended) track_boost(actor,true,time);
+        }
+        assert(roll.extended && !protected_actor);
+        now(end); on_roll_event(dodge,event);
+        int before=deliveries;
+        for (int frame=0;frame<=hz/5;++frame) {
+            now(end+(double)frame/hz);
+            on_damage(actor,packet);
+            if (frame*1000>=175*hz) ++before;
+            assert(deliveries==before);
+        }
+        track_boost(actor,false,end+.2);
+    }
+    rolling=false;
+    puts("Held rolls protected at 174 ms, expired at 175 ms, with elapsed-time checks at 30/60/73/120/144 Hz.");
 }
 
 static bool test_bool(Object result, Object definition, Object network, uint16_t source)
@@ -237,7 +265,7 @@ static void floor_tests(void)
 static void movement_tests(void)
 {
     setup(); component=flight_component; game_focused=is_focused;
-    assert(cfg.air_dodge && cfg.ground_exit && cfg.protection==.1f && cfg.air_time==.2f &&
+    assert(cfg.air_dodge && cfg.ground_exit && cfg.protection==.175f && cfg.air_time==.2f &&
            cfg.air_distance==2.4f && cfg.air_deadzone==.15f && cfg.parry_pose);
     air_tests(); protection_tests(); floor_tests();
     puts("Air input, 2.4 m in all directions at 30/60/73/120 Hz, momentum, landing, held protection and knockdown exits passed.");

@@ -1,4 +1,4 @@
-Fluid Melee Combat 0.17.0 | Playtest
+Fluid Melee Combat 0.17.1 | Playtest
 Horizon Forbidden West Complete Edition for Windows | Steam 1.5.80.0
 
 Install Horizon Forbidden West Native Loader, then import this ZIP into Vortex,
@@ -66,13 +66,16 @@ The boost can only decrease after the peak. No missing distance carries
 over to the end of the roll. Fast rolls can finish a little shorter than
 in 0.4.0. Vertical movement and gravity stay native.
 
-ExtraInvulnerabilityMs arms at the boost and adds 100 ms after the game's
+ExtraInvulnerabilityMs arms at the boost and adds up to 175 ms after the game's
 Invulnerable event ends. If the event has just ended when the hold qualifies,
 the extra time starts with the boost. A short tap gets no extra protection.
 The extension only covers direct incoming attacks with an external source,
 including weapon hits, melee and explosions. Ongoing damage, falls, forced
 damage, kills and scripted interactions keep their rules. The extension
-ends with the roll. Set ExtraInvulnerabilityMs to 0 for the previous timing.
+ends with the roll. The timer uses elapsed game time at each damage check.
+Frame rate can affect when the game samples a press or detects an event.
+Set ExtraInvulnerabilityMs to 100 for the 0.17.0 timing or 0 to disable
+the extension. An older INI with an explicit value keeps that value.
 
 Use the included INI for the new timing. To compare with 0.4.0, set
 TaperMs=0 and RampMs=90. To approximate 0.3.0, also set CatchUpPercent=0
@@ -525,7 +528,7 @@ equipment, Evader, Ghost Progression ranks and save fixed.
    repeat and tap sideways dodge about 200 ms after the last bounce.
    Check for an actual roll before the normal stand-up. Avoid grabs or pins.
 6. Compare a late incoming swipe on a held roll with ExtraInvulnerabilityMs
-   at 100 and 0. Look for the protection and prevented-attack log entries.
+   at 175 and 100. Look for the protection and prevented-attack log entries.
 
 Diagnostics
 
