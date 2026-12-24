@@ -49,6 +49,7 @@ static int (*slot_index)(Object, Object), (*item_index)(Object, Object);
 static int (*find_key)(const InventoryMap *, const ItemId *);
 static bool (*read_bool)(Object, const ItemId *, BYTE *);
 static bool (*equip_item)(Object, Object, Object, bool);
+static bool (*set_equipment)(Object, Object, int, bool);
 static void (*display_name)(char **, Object, BYTE);
 static void (*release_string)(char **);
 static Object (*item_icon)(Object);
@@ -358,5 +359,9 @@ static bool commit_outfit(Object actor, const Outfit *wanted)
     if (!item) return false;
     int active = slot_index(w.outfit, w.slot);
     if (active < 0 || active == item_index(w.equipment, item)) return false;
+    /* Apply Look sets VisualsOnlyApplied. EquipOutfitItem would clear it and
+       show the new outfit, so do what Inventory's Equip (1540550) does and
+       change only the worn item. */
+    if (w.outfit[0x180]) return set_equipment(w.equipment, item, active, false);
     return equip_item(actor, item, w.slot, false);
 }

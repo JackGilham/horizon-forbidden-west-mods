@@ -20,7 +20,7 @@ static DWORD test_window_pid(HWND window, DWORD *pid)
 static BYTE combat[0x78], combat_config[0x78], triple[0xd8], triple_selected[0xd8];
 static BYTE triple_back[0x40], triple_lit[0x40];
 
-static BYTE actor[0x180], player[0x200], controller[0x200], inventory[0xb0], outfit[0x60], equipment[8];
+static BYTE actor[0x180], player[0x200], controller[0x200], inventory[0xb0], outfit[0x188], equipment[8];
 static BYTE config[0x70], slot[32], settings[0x40], part[0x30], handle[32], record[0x30], entity[0x30];
 static BYTE resources[10][0x110], items[10][0x120], handles[10][32], records[10][0x30];
 static Object parts[] = {part};
@@ -37,7 +37,7 @@ static int action_keys[6]={157,158,159,160,161,162};
 static BYTE last_buttons[0x1e0];
 static bool masked[6];
 static int last_weapon_slot = -1, weapon_selections;
-static int equip_count, last_action, hover_count, active_index;
+static int equip_count, plain_count, last_action, hover_count, active_index;
 static Object last_equipped;
 static bool locked;
 static BYTE outfit_entity[0xb0], upgrade_component[0x60], weave_component[0x60];
@@ -86,6 +86,14 @@ static bool fake_equip(Object a, Object item, Object s, bool look)
 {
     assert(a == actor && s == slot && !look);
     ++equip_count;
+    last_equipped = item;
+    outfit[0x180] = look; /* EquipOutfitItem always drops an applied look. */
+    return true;
+}
+static bool fake_set_equipment(Object e, Object item, int index, bool force)
+{
+    assert(e == equipment && index == 0 && !force);
+    ++plain_count;
     last_equipped = item;
     return true;
 }
@@ -387,7 +395,7 @@ static void setup(void)
     *(int *)(stages[0]+0x40)=*(int *)(stages[0]+0x44)=1; put(stages[0],0x48,(Object)stage_rows[0]);
     *(int *)(stages[1]+0x40)=*(int *)(stages[1]+0x44)=5; put(stages[1],0x48,(Object)&stage_rows[1][1]);
     local_player=fake_player; component=fake_component; outfit_settings=fake_settings;
-    slot_index=fake_slot; item_index=fake_item_index; equip_item=fake_equip;
+    slot_index=fake_slot; item_index=fake_item_index; equip_item=fake_equip; set_equipment=fake_set_equipment;
     find_key=global_key; read_bool=fact; display_name=fake_name; release_string=drop_string; item_icon=icon_for;
     hud_parts=hud_objects; hud_find=hud_root; construct=make_resource; release=drop_resource; add_child=attach;
     visible=show; set_text=text_to; make_string=fake_string; set_texture=texture; hud_position=position; find_child=frame_for;
@@ -525,6 +533,23 @@ static void check_localized_rows(void)
 }
 
 #include "outfit_surges.h"
+
+/* Inventory changes only the worn item while Apply Look is active. */
+static void check_applied_look(void)
+{
+    int equips=equip_count;
+    assert(!plain_count && !outfit[0x180]);
+    outfit[0x180]=1;
+    open_wheel(40,false); point_at(4); close_wheel(6,true);
+    assert(plain_count==1 && equip_count==equips && last_equipped==items[4] && outfit[0x180]==1);
+    open_wheel(41,false); point_at(active_index); close_wheel(6,true); /* Already worn. */
+    assert(plain_count==1 && equip_count==equips && outfit[0x180]==1);
+    open_wheel(42,false); point_at(2); locked=true; close_wheel(6,true); locked=false;
+    assert(plain_count==1 && equip_count==equips && outfit[0x180]==1);
+    outfit[0x180]=0;
+    open_wheel(43,false); point_at(2); close_wheel(6,true);
+    assert(plain_count==1 && equip_count==equips+1 && last_equipped==items[2]);
+}
 
 int main(int argc, char **argv)
 {
@@ -741,6 +766,7 @@ int main(int argc, char **argv)
     open_wheel(12,false); point_at(1); mouse=(Point){780,540}; tick();
     assert(session.focus && session.sector==-1);
     close_wheel(6,true); assert(equip_count==3 && last_action==0);
+    check_applied_look();
     for (int i=0;i<6;++i) {
         open_wheel(13+i,false); sample[0x20+139]=1; press(action_keys[i]);
         assert(session.focus && session.sector==i);
@@ -768,6 +794,6 @@ int main(int argc, char **argv)
     free(outfits.items);
     for (int i=0;i<node_count;++i) { free(widgets[i]); free(configs[i]); }
     VirtualFree(game,0,MEM_RELEASE);
-    puts("Passed installed Steam image, Cyrillic wrapping and overflow, six skill ranks, ring geometry, string and texture ownership, paging and release isolation.");
+    puts("Passed Apply Look on wheel outfit changes, installed Steam image, Cyrillic wrapping and overflow, six skill ranks, ring geometry, string and texture ownership, paging and release isolation.");
     return 0;
 }

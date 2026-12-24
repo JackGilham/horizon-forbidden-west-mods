@@ -1,5 +1,8 @@
-Outfit and Valor Surge Wheel 1.2.1
+Outfit and Valor Surge Wheel 1.2.2
 Horizon Forbidden West Complete Edition for Windows | Steam 1.5.80.0
+
+What's new in 1.2.2
+Changing outfits from the wheel now keeps a look you've set with Apply Look.
 
 What's new in 1.2.1
 Switch between outfits and learned Valor Surges on the left ring. The
@@ -126,7 +129,10 @@ Controller values are LeftStick, RightStick, North, East, South, West, LB,
 LT, RB, RT, DPadUp, DPadDown, DPadLeft and DPadRight. North/East/South/West
 are the top/right/bottom/left face buttons on either controller layout.
 
-Checking the equipped outfit
+Apply Look and the equipped outfit
+A look set with Apply Look stays on when you change outfits from the wheel,
+as it does in Inventory. To remove it, use Inventory.
+
 If Apply Look is active, open Inventory to confirm which outfit Aloy is
 wearing and compare its skills and active weaves with the wheel preview.
 The startup status is in %TEMP%\HFW-OutfitWheel.log.

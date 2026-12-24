@@ -471,6 +471,8 @@ static bool matching_sites(Object image)
            !memcmp(image+0x122660c,"\xc6\x44\x24\x30\x01",5) &&
            !memcmp(image+0x1226d66,"\xe8\x85\x44\x00\x00",5) &&
            !memcmp(image+0x10f8220,"\x48\x89\x5c\x24\x08\x48\x89\x74\x24\x10",10) &&
+           !memcmp(image+0x10f8405,"\x88\x98\x80\x01\x00\x00",6) &&
+           !memcmp(image+0x12300a0,"\x40\x53\x55\x57\x41\x55\x41\x56\x48\x83\xec\x40",12) &&
            !memcmp(image+0x123d640,"\x48\x83\xec\x28\x48\x8b\x41\x48\x48\x85\xc0",11) &&
            !memcmp(image+0x153431c,"\xe8\xcf\x85\x06\x00",5) &&
            !memcmp(image+0xe8b0b4,"\x48\x8b\x59\x40\x48\x63\x41\x38",8);
@@ -493,6 +495,7 @@ static void start(void)
     find_key = (void *)(game+0x348c40);
     read_bool = (void *)(game+0x34e130);
     equip_item = (void *)(game+0x10f8220);
+    set_equipment = (void *)(game+0x12300a0);
     display_name = (void *)(game+0x1209b50);
     release_string = (void *)(game+0x107850);
     item_icon = (void *)(game+0x120a1a0);
@@ -533,8 +536,8 @@ static void start(void)
     if (MH_CreateHook(hover,(void *)update_hover,(void **)&stock_hover) == MH_OK) {
         if (MH_CreateHook(action,(void *)dispatch_action,(void **)&stock_action) == MH_OK) {
             if (MH_QueueEnableHook(hover) == MH_OK && MH_QueueEnableHook(action) == MH_OK && MH_ApplyQueued() == MH_OK) {
-                write_mod_status(valor_enabled ? "Outfit and Valor Surge Wheel 1.2.1 ready with Valor Surges." :
-                                                 "Outfit and Valor Surge Wheel 1.2.1 ready with outfits only.",audio_failed);
+                write_mod_status(valor_enabled ? "Outfit and Valor Surge Wheel 1.2.2 ready with Valor Surges." :
+                                                 "Outfit and Valor Surge Wheel 1.2.2 ready with outfits only.",audio_failed);
                 return;
             }
             MH_RemoveHook(action);
