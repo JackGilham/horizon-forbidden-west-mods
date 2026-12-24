@@ -172,7 +172,7 @@ def verify(archive_path):
                     features += ("parry",)
                 if version_tuple >= (0, 7, 0):
                     features += ("airdodge", "directgroundroll")
-                    assert ini["Dodge"].getint("ExtraInvulnerabilityMs") == 100
+                    assert ini["Dodge"].getint("ExtraInvulnerabilityMs") == (175 if version_tuple >= (0, 17, 1) else 100)
                     assert ini["AirDodge"].getfloat("DistanceMetres") == (2.4 if version_tuple >= (0, 8, 0) else 1.5)
                     assert ini["AirDodge"].getint("DurationMs") == 200
                     assert ini["AirDodge"].getint("DeadzonePercent") == 15

@@ -8,7 +8,7 @@ Each mod has its own installation and configuration instructions.
 | Climbing Assist | [README](mods/ClimbingAssist/README.txt) |
 | Extended Focus | [README](mods/ExtendedFocus/README.txt) |
 | Fluid Melee Combat (playtest) | [Controls, presets and testing](mods/FluidMeleeCombat/README.txt) |
-| Ghost Progression (playtest) | [Skills and installation](mods/GhostProgression/README.txt) |
+| Ghost Progression | [Skills and installation](mods/GhostProgression/README.txt) |
 | Mod Settings | [README](mods/ModSettings/README.txt) |
 | Outfit and Valor Surge Wheel | [Controls and configuration](mods/OutfitWheel/README.txt) |
 | Recover Detached Machine Parts | [README](mods/RecoverDetachedMachineParts/README.txt) |
@@ -50,6 +50,7 @@ by these mods. Each of their release archives includes `MinHook-LICENSE.txt`.
 
 - Climbing Assist
 - Extended Focus
+- Ghost Progression
 - Increased Weapon Ranges
 - Outfit and Valor Surge Wheel
 - Second Weapon Wheel

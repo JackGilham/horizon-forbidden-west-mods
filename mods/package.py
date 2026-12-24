@@ -36,11 +36,12 @@ RELEASES = {"UntimedHuntingGrounds": "1.0.0", "RecoverDetachedMachineParts": "1.
             "SmartStashRestock": "1.0.0", "UpgradeShoppingList": "1.5.0",
             "SharpshotRange": "2.1.1", "ExtendedFocus": "1.8.2",
             "ClimbingAssist": "1.0.0", "WeaponTechniquesPerAmmoType": "1.0.0",
-            "OutfitWheel": "1.2.1", "SecondWeaponWheel": "1.1.1"}
+            "OutfitWheel": "1.2.2", "SecondWeaponWheel": "1.1.3",
+            "GhostProgression": "1.0.1"}
 PLAYTEST_VERSIONS = {"ModSettings": "0.2.2", "CliffRoutePrototype": "0.2.2",
                      "FasterCrafting": "0.1.1",
-                     "FluidMeleeCombat": "0.17.0",
-                     "ValorSurgeSwitcher": "0.5.2", "GhostProgression": "0.2.1",
+                     "FluidMeleeCombat": "0.17.1",
+                     "ValorSurgeSwitcher": "0.5.2",
                      "PurgewaterSnapmaw": "0.2.7", "ShieldwingGlide": "1.2.0"}
 
 
@@ -142,7 +143,7 @@ def main():
             if name == "WeaponTechniquesPerAmmoType":
                 flags.append(str(ROOT / name / "Preferences.c"))
             if name == "GhostProgression":
-                for unit in ("Progression", "Effects", "Damage", "SkillMenu", "Picker", "Dialog"):
+                for unit in ("Progression", "Effects", "Damage", "SkillMenu", "Art", "Picker", "Dialog"):
                     flags.append(str(ROOT / name / (unit + ".c")))
             if name == "OutfitWheel":
                 flags.append(str(ROOT / "ValorSurgeSwitcher" / "WheelSound.c"))
