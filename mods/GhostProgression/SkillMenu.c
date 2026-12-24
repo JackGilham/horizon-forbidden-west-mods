@@ -164,7 +164,16 @@ static bool install_reset_bindings(GhostObject graph, GhostObject button)
     return true;
 }
 
-static bool register_opener(GhostObject map, GhostObject tag)
+/* Enter Tree plays this as the overview gives way to a skill tree. */
+static GhostObject entry_sound(GhostObject enter_tree)
+{
+    const RefArray *actions = (const RefArray *)(enter_tree + 0x38);
+    for (int i = 0; actions->items && i < actions->count && i < actions->capacity; ++i)
+        if (actions->items[i] && ghost_ref(actions->items[i], 0) == ghost_image + 0x1833d20) return actions->items[i];
+    return NULL;
+}
+
+static bool register_opener(GhostObject map, GhostObject tag, GhostObject enter_tree)
 {
     Build build = {0};
     GhostObject event = create(&build, 0x2008f40, 0x183d4a8, 1, NULL);
@@ -179,6 +188,8 @@ static bool register_opener(GhostObject map, GhostObject tag)
         event[0x81] = 0;
         set_ref(event, 0x70, text);
         append_ref(event, 0x38, action);
+        GhostObject sound = entry_sound(enter_tree);
+        if (sound) append_ref(event, 0x38, sound);
         stock_register(map, &event, tag);
     }
     for (int i = 0; i < build.count; ++i) release_resource(build.owned[i]);
@@ -187,7 +198,7 @@ static bool register_opener(GhostObject map, GhostObject tag)
 
 static void register_skill_event(GhostObject map, GhostObject *entry, GhostObject tag)
 {
-    bool add_opener = false;
+    GhostObject enter_tree = NULL;
     GhostObject resource = tag ? ghost_ref(tag, 0x50) : NULL;
     if (resource && entry && *entry) {
         bool overview = overview_tag(tag);
@@ -199,8 +210,9 @@ static void register_skill_event(GhostObject map, GhostObject *entry, GhostObjec
                     ghost_ref(*entry, 0) == ghost_image + 0x183d4a8 &&
                     !memcmp(*entry + 8, accept_id, sizeof accept_id) &&
                     ghost_ref(*entry, 0x28) == ghost_image + 0x20073f0 &&
-                    *(int *)(*entry + 0x60) == 12 && *(int *)(*entry + 0x64) == 0)
-                    add_opener = find_registered(map, entry) == -1;
+                    *(int *)(*entry + 0x60) == 12 && *(int *)(*entry + 0x64) == 0 &&
+                    find_registered(map, entry) == -1)
+                    enter_tree = *entry;
                 if (graph && events->count >= 17 && entry == events->items + 13) {
                     AcquireSRWLockExclusive(&reset_lock);
                     bool ok = install_reset_bindings(resource, *entry);
@@ -212,8 +224,8 @@ static void register_skill_event(GhostObject map, GhostObject *entry, GhostObjec
         }
     }
     stock_register(map, entry, tag);
-    if (add_opener) {
-        bool ok = register_opener(map, tag);
+    if (enter_tree) {
+        bool ok = register_opener(map, tag, enter_tree);
         LONG status = ok ? 1 : 2;
         if (InterlockedExchange(&registration_status, status) != status)
             ghost_menu_log(ok ? "\r\nRegistered Ghost Levels on the Skills overview." :

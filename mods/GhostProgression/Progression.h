@@ -15,6 +15,7 @@ enum GhostStat {
 typedef struct {
     const char *name;
     const char *description;
+    const char *effect; /* Follows the amount, as in "+4% bow impact damage". */
     int step;
     unsigned settings_offset;
 } GhostOption;

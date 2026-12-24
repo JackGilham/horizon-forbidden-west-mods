@@ -1,0 +1,89 @@
+Nexus upload fields
+
+Game: Horizon Forbidden West
+Mod name: Ghost Level Progression
+Page: https://www.nexusmods.com/horizonforbiddenwest/mods/253
+Category: Miscellaneous
+Tags: Gameplay, Quality of Life
+Author: TwistedAnimator
+Version: 1.0.1
+Main file: Ghost Progression 1.0.1
+Upload archive: Ghost Progression-1.0.1.zip
+Nexus requirement: Native Loader by ewanhowell5195 (mod 223)
+File credits: MinHook by Tsuda Kageyu (https://github.com/TsudaKageyu/minhook/tree/v1.3.4)
+
+Short description
+
+Keep the short description already on the page.
+
+Main file description
+
+For Steam 1.5.80.0 with Native Loader 1.1. Install with Vortex or copy the plugins folder into the game folder.
+
+Main description (BBCode)
+
+[b]Ghost Progression[/b]
+
+Makes leveling up useful again after 60. Every level past 60 (100,000 XP each) earns a Ghost Point to spend on 14 permanent stat upgrades from a new page in the Skills menu. There's no cap on how many points you can put into an upgrade and you can refund them at any time.
+
+Already past level 60? You get the points for those levels too, so a level 70 character starts with ten.
+
+[b]Changelog[/b]
+
+[u]1.0.1[/u]
+Removed the line of text under the Ghost Levels title.
+
+[b]Controls[/b]
+
+Open the Notebook, go to Skills and choose "Ghost Levels" . Click the prompt with the mouse or press "V" or press the right stick on a controller. You can look through the upgrades before level 61.
+
+[b]Upgrades[/b]
+
+Each of the first five levels adds the amount below. From level six onward each level adds half as much, e.g. five levels in Bow Impact Damage give +20% and ten give +30%.
+
+[list]
+[*][b]Maximum Health[/b] +30 health[/*]
+[*][b]Berry Healing[/b] +10% healing per medicinal berry[/*]
+[*][b]Valor Gain[/b] +6% Valor earned[/*]
+[*][b]Maximum Concentration[/b] +8% Concentration capacity[/*]
+[*][b]Concentration Regen[/b] +8% Concentration recovery speed[/*]
+[*][b]Bow Impact Damage[/b] +4% impact damage with Hunter, Warrior and Sharpshot bows[/*]
+[*][b]Component Tear[/b] +8% weapon tear[/*]
+[*][b]Weapon Stamina Regen[/b] +6% weapon stamina recovery speed[/*]
+[*][b]Elemental Buildup[/b] +6% elemental buildup from weapons[/*]
+[*][b]Tripcaster Damage[/b] +10% damage from Tripcaster hits[/*]
+[*][b]Spear Damage[/b] +8% spear melee damage[/*]
+[*][b]Knockdown Buildup[/b] +8% knockdown buildup on weapon impact[/*]
+[*][b]Silent Strike Damage[/b] +10% Silent Strike damage[/*]
+[*][b]Overridden Machines[/b] +12% damage by machines you've overridden[/*]
+[/list][b]In-Game Considerations[/b]
+
+Ghost Points are separate from your skill points, so the normal skill trees and Valor Surges work as usual. Upgrades are saved per character and carry over to New Game+.
+
+[b]Requirements and installation[/b]
+
+Horizon Forbidden West Complete Edition for Windows, Steam build 1.5.80.0. Install [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] once, with winmm.dll beside HorizonForbiddenWest.exe.
+
+[b]Vortex[/b] - Close the game, install the main file, enable Ghost Progression and choose Deploy Mods. If upgrading, replace the previous version.
+
+[b]Manual[/b] - Copy the plugins folder from the ZIP into the folder containing HorizonForbiddenWest.exe.
+
+[b]Uninstall[/b]
+
+Refund your Ghost Points and make a manual save. Close the game, disable or remove Ghost Progression in Vortex and deploy. For a manual install, remove GhostProgression.dll from plugins.
+
+[b]Credits[/b]
+
+Me, Codex and Claude Code
+[url=https://www.nexusmods.com/horizonforbiddenwest/mods/223?tab=files]Native Loader 1.1[/url] by ewanhowell5195
+[url=https://github.com/TsudaKageyu/minhook/tree/v1.3.4]MinHook[/url] by Tsuda Kageyu and contributors
+[url=https://github.com/ShadelessFox/odradek]Odradek[/url] by ShadelessFox and contributors
+
+Nexus changelog entry for 1.0.1
+
+Removed the line of text under the Ghost Levels title.
+
+Nexus AI disclosure
+
+Mod content: Codex and Claude Code wrote the plug-in code and assisted with game research and fixes. Nexus category: AI-Generated Content.
+Mod page: Claude Code drafted the listing copy. Nexus category: AI Media.

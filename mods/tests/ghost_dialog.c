@@ -5,11 +5,11 @@
 
 GhostObject ghost_image;
 typedef struct {
-    _Alignas(8) BYTE page_res[0x60], panel_res[0x60], list_res[0x60], action_res[0x60];
-    _Alignas(8) BYTE page[0x98], overview[0x98], panel[0x98], list[0x180];
+    _Alignas(8) BYTE page_res[0x60], panel_res[0x60], grid_res[0x60], action_res[0x60];
+    _Alignas(8) BYTE page[0x98], overview[0x98], panel[0x98], grid[0x100];
     GhostObject children[2], panel_children[1];
 } TestPage;
-static GhostObject page_res, panel_res, list_res, action_res, page, overview, panel, list_tag;
+static GhostObject page_res, panel_res, grid_res, action_res, page, overview, panel, grid_tag;
 static _Alignas(8) BYTE other[0x98];
 static _Alignas(8) BYTE menu[0xb0], router[0x58], data[8], input[0x20];
 static GhostObject focused, saved_focus, current_overview;
@@ -28,12 +28,19 @@ static void put(GhostObject obj, unsigned offset, GhostObject value)
 
 bool ghost_active(void) { return armed; }
 
-const BYTE ghost_picker_list_id[16] = {0x10,0x30,0x50,0x70,1,2,3,4,5,6,7,8,9,1,0,1};
+const BYTE ghost_picker_grid_id[16] = {0x10,0x30,0x50,0x70,1,2,3,4,5,6,7,8,9,1,0,1};
 static const BYTE fixture_shell_id[16] = {0x21,0x43,0x65,0x87,3,4,5,6,7,8,5,3,6,5,6,7};
 bool ghost_picker_is_shell(GhostObject resource)
 {
     return resource && ghost_ref(resource, 0) == ghost_image + 0x183d5e0 &&
            !memcmp(resource + 8, fixture_shell_id, 16);
+}
+
+bool ghost_picker_is_grid(GhostObject tag)
+{
+    GhostObject resource = tag ? ghost_ref(tag, 0x50) : NULL;
+    return resource && ghost_ref(tag, 0) == ghost_image + 0x18420b8 &&
+           ghost_ref(resource, 0) == ghost_image + 0x1837d58 && !memcmp(resource + 8, ghost_picker_grid_id, 16);
 }
 
 bool ghost_picker_contains_tag(GhostObject shell, GhostObject candidate)
@@ -61,7 +68,7 @@ void ghost_picker_begin(void) { ++begins; view_save = save_id; }
 void ghost_picker_end(void) { ++ends; view_save = -1; }
 void ghost_picker_refresh(GhostObject m, GhostObject dialog)
 {
-    assert(m == menu && dialog == panel && focused == list_tag && view_save == save_id);
+    assert(m == menu && dialog == panel && focused == grid_tag && view_save == save_id);
     ++refreshes;
 }
 
@@ -109,7 +116,7 @@ static void append_child(TagArray *array, GhostObject child)
 
 static GhostObject lookup_child(GhostObject parent, const BYTE *id)
 {
-    assert(parent == panel && !memcmp(id, ghost_picker_list_id, 16));
+    assert(parent == panel && !memcmp(id, ghost_picker_grid_id, 16));
     return result_focus;
 }
 
@@ -138,17 +145,20 @@ static void close_native(GhostObject m, GhostObject argument)
     if (change_overview) current_overview = other;
 }
 
-static void select_row(GhostObject target, int index, BYTE direction)
+static bool select_cell(GhostObject target, int index, BYTE direction)
 {
-    assert(target == list_tag && index == 0 && !direction && ghost_ref(router, 0x48) == panel);
-    *(int *)(target + 0x150) = index;
+    assert(target == grid_tag && focused == grid_tag && index == 0 && !direction && ghost_ref(router, 0x48) == panel);
+    *(int *)(target + 0xf0) = index;
     ++selections;
+    return true;
 }
 
 static void focus_tag(GhostObject target)
 {
-    assert(target == list_tag && ghost_ref(router, 0x48) == panel);
+    assert(target == grid_tag && ghost_ref(router, 0x48) == panel);
     focused = target;
+    /* The native grid selects its first cell when it has no selection. */
+    if (*(int *)(target + 0xf0) < 0) *(int *)(target + 0xf0) = 0;
     ++focuses;
 }
 
@@ -172,14 +182,20 @@ static Factory install(void)
     signature(0x3712f6, (const BYTE *)"\xb2\x01\x48\x8b\xcf\xe8", 6);
     signature(0x3771d0, (const BYTE *)"\x48\x8b\x8b\x90\x00\x00\x00\xe8", 8);
     signature(0x3ca930, (const BYTE *)"\x48\x85\xc9\x74\x19\x48\x8b\xd1", 8);
-    signature(0x3b3420, (const BYTE *)"\x48\x8b\xc4\x55\x57\x48\x83\xec\x78", 9);
+    signature(0x3a4740, (const BYTE *)"\x48\x89\x5c\x24\x10\x48\x89\x74\x24\x18\x48\x89\x7c\x24\x20", 15);
+    signature(0x38c550, (const BYTE *)"\x48\x8b\x81\xe0\x01\x00\x00\x48\x85\xc0\x74\x18", 12);
+    signature(0x3a0250, (const BYTE *)"\x4c\x8b\xdc\x49\x89\x4b\x08\x55\x41\x56\x49\x8d\x6b\xa1", 14);
     assert(VirtualAlloc(ghost_image + 0x18336e0, sizeof close_methods, MEM_COMMIT, PAGE_READWRITE));
     Factory *slot = (Factory *)(ghost_image + 0x183d5e0 + 0x30);
     assert(VirtualAlloc(slot, sizeof *slot, MEM_COMMIT, PAGE_READWRITE));
     *slot = (Factory)(ghost_image + 0x384840);
-    ghost_image[0x3848d5] ^= 1;
-    assert(!ghost_prepare_dialog() && *slot == (Factory)(ghost_image + 0x384840));
-    ghost_image[0x3848d5] ^= 1;
+    /* A changed game executable leaves the stock factory in place. */
+    const unsigned guarded[] = {0x3848d5, 0x3712f6, 0x3771d0, 0x3ca930, 0x3a4740, 0x38c550, 0x3a0250};
+    for (size_t i = 0; i < ARRAYSIZE(guarded); ++i) {
+        ghost_image[guarded[i]] ^= 1;
+        assert(!ghost_prepare_dialog() && *slot == (Factory)(ghost_image + 0x384840));
+        ghost_image[guarded[i]] ^= 1;
+    }
     assert(ghost_prepare_dialog() && *slot == build_page);
     native.build = build_tag;
     native.make = make_action;
@@ -189,7 +205,7 @@ static Factory install(void)
     native.find_tag = lookup_overview;
     native.open_dialog = open_native;
     native.close_dialog = close_native;
-    native.select_index = select_row;
+    native.select_cell = select_cell;
     native.set_focus = focus_tag;
     native.refresh = refresh_legend;
     return *slot;
@@ -197,9 +213,9 @@ static Factory install(void)
 
 static void use_page(TestPage *book)
 {
-    page_res = book->page_res; panel_res = book->panel_res; list_res = book->list_res;
+    page_res = book->page_res; panel_res = book->panel_res; grid_res = book->grid_res;
     action_res = book->action_res; page = book->page; overview = book->overview;
-    panel = book->panel; list_tag = book->list;
+    panel = book->panel; grid_tag = book->grid;
 }
 
 static void init_page(TestPage *book)
@@ -209,12 +225,12 @@ static void init_page(TestPage *book)
     memcpy(page_res + 8, page_uuid, sizeof page_uuid);
     put(panel_res, 0, ghost_image + 0x183d5e0);
     memcpy(panel_res + 8, fixture_shell_id, sizeof fixture_shell_id);
-    put(list_res, 0, ghost_image + 0x183eb98);
-    memcpy(list_res + 8, ghost_picker_list_id, 16);
-    put(list_tag, 0, ghost_image + 0x1844980);
-    put(list_tag, 0x50, list_res);
-    put(list_tag, 0x30, panel);
-    book->panel_children[0] = list_tag;
+    put(grid_res, 0, ghost_image + 0x1837d58);
+    memcpy(grid_res + 8, ghost_picker_grid_id, 16);
+    put(grid_tag, 0, ghost_image + 0x18420b8);
+    put(grid_tag, 0x50, grid_res);
+    put(grid_tag, 0x30, panel);
+    book->panel_children[0] = grid_tag;
     *(TagArray *)(panel + 0x20) = (TagArray){1, 1, book->panel_children};
     put(page, 0x50, page_res);
     put(overview, 0x30, page);
@@ -267,30 +283,31 @@ static void test_modal(void)
     assert(!ghost_open_picker(menu, overview) && !begins);
     result_focus = other;
     assert(!ghost_open_picker(menu, overview) && !begins);
-    result_focus = list_tag;
-    list_res[8] ^= 1;
+    result_focus = grid_tag;
+    grid_res[8] ^= 1;
     assert(!ghost_open_picker(menu, overview) && !begins);
-    list_res[8] ^= 1;
+    grid_res[8] ^= 1;
     reject_open = true;
     assert(!ghost_open_picker(menu, overview) && begins == 1 && ends == 1 && view_save == -1);
     assert(!focuses && !refreshes && !selections);
     reject_open = false;
     for (int i = 0; i < 3; ++i) {
         save_id = i + 1;
-        *(int *)(list_tag + 0x150) = 9;
+        /* The native grid remembers its cell; every visit starts at the first. */
+        *(int *)(grid_tag + 0xf0) = i ? 9 : -1;
         assert(ghost_open_picker(menu, overview) && view_save == save_id);
-        assert(focused == list_tag && *(int *)(list_tag + 0x150) == 0);
+        assert(focused == grid_tag && *(int *)(grid_tag + 0xf0) == 0);
         assert(!ghost_open_picker(menu, overview) && begins == i + 2);
-        assert(refreshes == i + 1 && selections == i + 1 && focuses == i + 1);
+        assert(refreshes == i + 1 && selections == i && focuses == i + 1);
         input[0x14] = 0;
         change_overview = i == 1;
-        close_picker(action_res, menu, list_tag, input);
+        close_picker(action_res, menu, grid_tag, input);
         assert(input[0x14] && !ghost_ref(router, 0x48) && focused == overview);
         assert(view_save == -1 && ends == i + 2 && legend_refreshes == i + 1);
         assert(current_overview == (change_overview ? other : overview));
         current_overview = overview;
         input[0x14] = 0;
-        close_picker(action_res, menu, list_tag, input);
+        close_picker(action_res, menu, grid_tag, input);
         assert(!input[0x14] && closes == i + 1);
     }
     assert(opens == 4);
@@ -319,7 +336,7 @@ int main(void)
     init_page(second);
     result_page = page;
     result_panel = panel;
-    result_focus = list_tag;
+    result_focus = grid_tag;
     assert(factory(page_res, menu) == page && appends == 2 && content_calls == 5);
     assert(factory(page_res, menu) == page && appends == 2 && content_calls == 5);
     assert(ghost_ref(first->panel, 0x50) == first->panel_res && ghost_ref(panel, 0x50) == panel_res);
@@ -327,14 +344,14 @@ int main(void)
     focused = current_overview = overview;
     assert(ghost_open_picker(menu, overview));
     input[0x14] = 0;
-    close_picker(first->action_res, menu, first->list, input);
+    close_picker(first->action_res, menu, first->grid, input);
     assert(!input[0x14] && ghost_ref(router, 0x48) == second->panel);
-    GhostObject former_tag = first->list, former_action = first->action_res;
+    GhostObject former_tag = first->grid, former_action = first->action_res;
     retire_page(first);
     use_page(second);
     close_picker(former_action, menu, former_tag, input);
     assert(!input[0x14] && ghost_ref(router, 0x48) == panel);
-    close_picker(action_res, menu, list_tag, input);
+    close_picker(action_res, menu, grid_tag, input);
     assert(input[0x14] && !ghost_ref(router, 0x48));
     retire_page(second);
     assert(VirtualFree(first, 0, MEM_RELEASE) && VirtualFree(second, 0, MEM_RELEASE));

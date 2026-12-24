@@ -27,7 +27,7 @@ static struct {
     void (*open_dialog)(GhostObject, GhostObject);
     void (*close_dialog)(GhostObject, GhostObject);
     void (*set_focus)(GhostObject);
-    void (*select_index)(GhostObject, int, BYTE);
+    bool (*select_cell)(GhostObject, int, BYTE);
     void (*refresh)(GhostObject, GhostObject);
 } native;
 
@@ -109,13 +109,8 @@ bool ghost_open_picker(GhostObject menu, GhostObject overview_tag)
     if (!page) return false;
 
     GhostObject dialog = picker_in_page(page);
-    GhostObject focus = dialog ? native.find_child(dialog, ghost_picker_list_id) : NULL;
-    if (!focus || ghost_ref(focus, 0) != ghost_image + 0x1844980)
-        return false;
-    GhostObject list = ghost_ref(focus, 0x50);
-    if (!list || ghost_ref(list, 0) != ghost_image + 0x183eb98 ||
-        memcmp(list + 8, ghost_picker_list_id, 16))
-        return false;
+    GhostObject grid = dialog ? native.find_child(dialog, ghost_picker_grid_id) : NULL;
+    if (!ghost_picker_is_grid(grid)) return false;
 
     ghost_picker_begin();
     native.open_dialog(menu, dialog);
@@ -123,8 +118,10 @@ bool ghost_open_picker(GhostObject menu, GhostObject overview_tag)
         ghost_picker_end();
         return false;
     }
-    native.set_focus(focus);
-    native.select_index(focus, 0, 0);
+    /* Focusing the grid restores its previous cell, or the first one. Moving
+       again only when needed avoids a second navigation sound. */
+    native.set_focus(grid);
+    if (ghost_picker_grid_index(grid) != 0) native.select_cell(grid, 0, 0);
     ghost_picker_refresh(menu, dialog);
     return true;
 }
@@ -145,7 +142,9 @@ bool ghost_prepare_dialog(void)
         memcmp(ghost_image + 0x3712f6, "\xb2\x01\x48\x8b\xcf\xe8", 6) ||
         memcmp(ghost_image + 0x3771d0, "\x48\x8b\x8b\x90\x00\x00\x00\xe8", 8) ||
         memcmp(ghost_image + 0x3ca930, "\x48\x85\xc9\x74\x19\x48\x8b\xd1", 8) ||
-        memcmp(ghost_image + 0x3b3420, "\x48\x8b\xc4\x55\x57\x48\x83\xec\x78", 9)) return false;
+        memcmp(ghost_image + 0x3a4740, "\x48\x89\x5c\x24\x10\x48\x89\x74\x24\x18\x48\x89\x7c\x24\x20", 15) ||
+        memcmp(ghost_image + 0x38c550, "\x48\x8b\x81\xe0\x01\x00\x00\x48\x85\xc0\x74\x18", 12) ||
+        memcmp(ghost_image + 0x3a0250, "\x4c\x8b\xdc\x49\x89\x4b\x08\x55\x41\x56\x49\x8d\x6b\xa1", 14)) return false;
     native.build = (Factory)(ghost_image + 0x384840);
     native.make = (void *)(ghost_image + 0x2034a0);
     native.release = (void *)(ghost_image + 0x2084c0);
@@ -155,7 +154,7 @@ bool ghost_prepare_dialog(void)
     native.open_dialog = (void *)(ghost_image + 0x371250);
     native.close_dialog = (void *)(ghost_image + 0x377140);
     native.set_focus = (void *)(ghost_image + 0x3ca930);
-    native.select_index = (void *)(ghost_image + 0x3b3420);
+    native.select_cell = (void *)(ghost_image + 0x3a4740);
     native.refresh = (void *)(ghost_image + 0x393e30);
     memcpy(&close_methods, ghost_image + 0x18336e8 - sizeof(uintptr_t), sizeof close_methods);
     close_methods.slots[4] = (uintptr_t)close_picker;

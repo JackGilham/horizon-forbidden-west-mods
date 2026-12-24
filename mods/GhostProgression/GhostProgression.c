@@ -299,7 +299,7 @@ static void start(void)
     for (size_t i = 0; ok && i < created; ++i) ok = MH_QueueEnableHook(ghost_image + hooks[i].site) == MH_OK;
     if (ok && MH_ApplyQueued() == MH_OK) {
         atomic_store_explicit(&armed, true, memory_order_release);
-        report("Ghost Progression 0.2.1 ready. Choose Ghost Levels on the Skills overview.");
+        report("Ghost Progression 1.0.1 ready. Choose Ghost Levels on the Skills overview.");
         return;
     }
     ghost_remove_menu();

@@ -220,7 +220,14 @@ static void test_menu(void)
     fail_at = -1;
     BYTE cell[0x98] = {0}, other[0x98] = {0};
     store_ref(cell, 0x30, tag);
+    /* The opener borrows the sound the stock Enter Tree command plays. */
+    BYTE glow[0x40] = {0}, sound[0x40] = {0};
+    GhostObject enter_actions[] = {glow, sound};
+    store_ref(glow, 0, ghost_image + 0x18338d8);
+    store_ref(sound, 0, ghost_image + 0x1833d20);
+    *(LONG *)(sound + 0x18) = 1;
     for (int open = 0; open < 10; ++open) {
+        if (open == 5) *(RefArray *)(accept + 0x38) = (RefArray){2, 2, enter_actions};
         earned = open ? 8 : 0;
         register_page(&overview, 0x18420b8);
         assert(events->count == overview.count + 1);
@@ -231,7 +238,8 @@ static void test_menu(void)
         assert(*(int *)(opener + 0x60) == 30 && *(int *)(opener + 0x64) == 0);
         assert(opener[0x80] && !opener[0x81] && ghost_ref(opener, 0x70));
         RefArray *actions = (RefArray *)(opener + 0x38);
-        assert(actions->count == 1);
+        assert(actions->count == (open < 5 ? 1 : 2));
+        if (open >= 5) assert(actions->items[1] == sound);
         BYTE input[0x20] = {0};
         unsigned before = picker_opens;
         execute(actions->items[0], menu, other, input);
@@ -251,6 +259,8 @@ static void test_menu(void)
         assert(ghost_ref(label, 0) == (GhostObject)reset_text_methods.slots);
         close_menu(events);
     }
+
+    assert(*(LONG *)(sound + 0x18) == 1);
 
     BYTE data[16] = {0};
     ranks[GHOST_HEALTH] = 1;
@@ -312,11 +322,11 @@ int main(void)
     assert(ghost_image);
     int left;
     assert(ghost_bonus(GHOST_HEALTH, 6) == 165 && ghost_bonus(GHOST_BOW, 10) == 30);
-    char bonus[32];
+    char bonus[64];
     for (int i = 0; i < GHOST_STAT_COUNT; ++i) {
         assert(*ghost_description(i));
         ghost_format_bonus(i, 1, bonus, sizeof bonus);
-        assert(*bonus == '+' && strstr(bonus, i == GHOST_HEALTH ? " HP" : "%"));
+        assert(*bonus == '+' && !strstr(bonus, "%") == (i == GHOST_HEALTH) && strstr(bonus, ghost_options[i].effect));
     }
     assert(ghost_balance(0, ranks, &left) && left == 0);
     ranks[GHOST_HEALTH] = 2;
