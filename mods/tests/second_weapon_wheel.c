@@ -177,7 +177,7 @@ static void verify_page_display(void)
 }
 
 static BYTE panel[0x220], card_template[0x80], quantity_panel[0x200], font[0x200];
-enum { CARD_TREES=3 }; /* Open Inventory twice, then the carried stash pane. */
+enum { CARD_TREES=4 }; /* Open Inventory twice, then the stash and the trader. */
 static BYTE card_tags[CARD_TREES][0x70], visuals[CARD_TREES+1][0x220], bindings[CARD_TREES+1][0x50];
 static BYTE owned_styles[CARD_TREES+5][0x30], badge_tags[CARD_TREES+1][0x70], style_array[0x30];
 static unsigned visuals_used, bindings_used, styles_used, tags_used;
@@ -306,6 +306,7 @@ typedef struct {
 } TestCard;
 static TestCard grid_cards[4];
 static Object grid_model;
+static const char *grid_item_key="inventoryItem";
 static TestCard *containing(Object node, size_t offset)
 {
     for (int i=0;i<4;++i) if (node==(Object)&grid_cards[i]+offset) return &grid_cards[i];
@@ -315,7 +316,7 @@ static Object lookup_grid(Object parent, char **key, int index)
 {
     TestCard *c=containing(parent,0);
     assert(!index);
-    if (!strcmp(*key,"inventoryItem")) return c->item_value;
+    if (!strcmp(*key,grid_item_key)) return c->item_value;
     if (!strcmp(*key,"is_visible")) return c->visible_value;
     if (!strcmp(*key,"special_icon")) return c->special_value;
     if (!strcmp(*key,"is_top_right_visible")) return c->shown_value;
@@ -417,6 +418,98 @@ static void verify_grid(void)
     slots[3]=NULL; slots[5]=NULL; refresh_cards(inventory_menu);
     assert(!grid_cards[0].badge[0] && !grid_cards[0].wedge);
     assert(!grid_cards[2].badge[0] && !grid_cards[2].wedge);
+}
+
+/* The three trader tabs rewrite the same rows. Each starts with the helper's
+   begin step, resets every stock marker and adds the active wheel's wedges. */
+static BYTE trader_menu[0x3a0];
+static unsigned trader_begins;
+static void trader_begin(Object helper,BYTE category)
+{
+    assert(ref_at(helper,8)==grid_model && category==trader_menu[0x1a2]);
+    ++trader_begins;
+}
+static void trader_tab(size_t helper)
+{
+    begin_trader_cards(trader_menu+helper,trader_menu[0x1a2]);
+    for (int i=0;i<4;++i) {
+        TestCard *card=&grid_cards[i];
+        int at=trader_menu[0x1a2] ? -1 : item_index(eq,items[i]);
+        card->shown=at>=0;
+        card->wedge=at>=0 ? items[4+at%5] : NULL;
+        set_ref(card->special_value,0x20,card->wedge); *(int *)(card->special_value+0x30)=5;
+    }
+}
+static void sell_stock(Object m) { assert(m==trader_menu); trader_tab(0x310); }
+static bool no_numerals(void)
+{
+    for (int i=0;i<4;++i) if (grid_cards[i].badge[0]) return false;
+    return true;
+}
+static void verify_trader(void)
+{
+    BYTE content[0x40]={0}, buyback[0x40]={0}, icons[0x60]={0}, config[0xe0]={0};
+    Object roots[]={buyback,content}, rows[4], wedges[6]={items[4],items[5],items[6],items[7],items[8],items[4]};
+    grid_model=trader_menu+0x90; grid_item_key="item";
+    set_ref(buyback,0,"actions"); set_ref(content,0,"content");
+    set_ref(trader_menu,0x50,config); set_ref(config,0xb8,icons); set_ref(trader_menu,0x180,eq);
+    set_ref(trader_menu,0x288,grid_model); set_ref(trader_menu,0x318,grid_model);
+    *(MenuRefs *)(trader_menu+0xa8)=(MenuRefs){2,2,roots};
+    *(MenuRefs *)(content+0x10)=(MenuRefs){4,4,rows};
+    *(MenuRefs *)(icons+0x20)=(MenuRefs){6,6,wedges};
+    ZeroMemory(grid_cards,sizeof grid_cards);
+    for (int i=0;i<4;++i) {
+        TestCard *c=&grid_cards[i]; rows[i]=c->card; set_ref(c->card,0,"item");
+        set_ref(c->item_value,0x20,items[i]); *(int *)(c->item_value+0x30)=5;
+        *(int *)(c->visible_value+0x30)=1; c->visible_value[0x20]=1;
+    }
+    stock_sell_population=sell_stock; stock_trader_begin=trader_begin;
+    /* Wheel I holds items 0 and 1 and is equipped. Item 2 is on Wheel II.
+       Item 3 uses the same weapon resource as item 2 but is unassigned. */
+    for (int i=0;i<6;++i) slots[i]=i<2 ? items[i] : NULL;
+    WheelPair pair={.anchor=melee_anchor(actor,eq)};
+    assert(snapshot(actor,eq,&pair.page[0]));
+    memcpy(&pair.page[1].slot[3],items[2]+8,sizeof(ItemId));
+    pair.active=0; publish_cards(&pair,false);
+    populate_sell_cards(trader_menu);
+    assert(trader_begins==1);
+    assert(!strcmp(grid_cards[0].badge,"I") && grid_cards[0].shown && grid_cards[0].wedge==wedges[0]);
+    assert(!strcmp(grid_cards[1].badge,"I") && grid_cards[1].shown && grid_cards[1].wedge==wedges[1]);
+    assert(!strcmp(grid_cards[2].badge,"II") && grid_cards[2].shown && grid_cards[2].wedge==wedges[3]);
+    assert(!grid_cards[3].has_badge && !grid_cards[3].shown);
+    /* With Wheel II equipped, the game marks item 2 and we add Wheel I. */
+    slots[0]=slots[1]=NULL; slots[3]=items[2];
+    pair.active=1; publish_cards(&pair,false);
+    populate_sell_cards(trader_menu);
+    assert(!strcmp(grid_cards[0].badge,"I") && grid_cards[0].shown && grid_cards[0].wedge==wedges[0]);
+    assert(!strcmp(grid_cards[2].badge,"II") && grid_cards[2].wedge==wedges[3]);
+    /* The game pads short rows with hidden cards that keep their old item. */
+    grid_cards[1].visible_value[0x20]=0; populate_sell_cards(trader_menu);
+    assert(!grid_cards[1].badge[0] && !grid_cards[1].shown);
+    grid_cards[1].visible_value[0x20]=1; populate_sell_cards(trader_menu);
+    assert(!strcmp(grid_cards[1].badge,"I"));
+    /* Buy and Buyback keep only the game's own marker for the same cards. */
+    trader_tab(0x280); assert(no_numerals());
+    assert(!grid_cards[0].shown && !grid_cards[0].wedge);
+    assert(grid_cards[2].shown && grid_cards[2].wedge==wedges[3]);
+    populate_sell_cards(trader_menu); assert(!no_numerals());
+    trader_tab(0x310); assert(no_numerals());
+    /* Other Sell categories reuse the rows for items without a wheel. */
+    populate_sell_cards(trader_menu); assert(!no_numerals());
+    trader_menu[0x1a2]=5; populate_sell_cards(trader_menu);
+    assert(no_numerals() && !grid_cards[2].shown);
+    trader_menu[0x1a2]=0;
+    /* An unreadable loadout keeps the game's marker and shows no numeral. */
+    set_ref(trader_menu,0x180,NULL); populate_sell_cards(trader_menu);
+    assert(no_numerals() && grid_cards[2].shown && grid_cards[2].wedge==wedges[3]);
+    set_ref(trader_menu,0x180,eq);
+    ready=false; populate_sell_cards(trader_menu); ready=true;
+    assert(no_numerals());
+    BYTE empty_helper[0x40]={0}; ready=false; stock_trader_begin=trader_begin;
+    set_ref(empty_helper,8,grid_model); begin_trader_cards(empty_helper,0); ready=true;
+    grid_item_key="inventoryItem"; grid_model=inventory_menu+0x90;
+    pair=(WheelPair){.anchor=pair.anchor}; publish_cards(&pair,false);
+    ZeroMemory(slots,sizeof slots);
 }
 
 static bool accept_transfer=true;
@@ -584,16 +677,16 @@ static void verify_stash_deposits(void)
     moved.page[1].slot[0]=empty_id;
     assert(!memcmp(&session.pair,&moved,sizeof moved));
     /* A legacy stored partner first becomes visible during a switch. A
-       different missing item (e.g. sold) still blocks it and keeps its slot. */
+       different missing item (e.g. sold) empties its slot in the same switch. */
     session.pair.page[0].slot[2]=fixture_id(2); session.pair.page[0].slot[4]=fixture_id(4);
     assert(store_pair(&session.index,&session.pair));
     ref=items[2]; assert(transfer_fixture(overflow,&ref,1));
     bag[4].hash=0; --((InventoryMap *)(inv+0x60))->used;
-    switch_wheel(actor,eq);
-    assert(session.pair.active==1 && equal_id(&session.pair.page[0].slot[2],&empty_id));
-    assert(session.pair.page[0].slot[4].bytes[0]==5 && slots[5]==items[3]);
+    assert(switch_wheel(actor,eq) && !session.pair.active && !session.notice);
+    assert(!memcmp(&session.pair.page[0],&(Loadout){0},sizeof(Loadout)) && !slots[2] && !slots[4]);
+    assert(session.pair.page[1].slot[5].bytes[0]==4);
     bag[4].hash=5; ++((InventoryMap *)(inv+0x60))->used;
-    switch_wheel(actor,eq); assert(!session.pair.active && slots[4]==items[4] && !slots[2]);
+    slots[4]=items[4]; assert(synchronize(actor,eq) && session.pair.page[0].slot[4].bytes[0]==5);
     /* A transient fixed loadout delays confirmation. Withdrawing during
        that interval cannot revive the old assignment. */
     locked=true;
@@ -618,7 +711,7 @@ static void verify_image(const char *path)
     assert(!memcmp(img+0x15a859c,"\x48\x89\x8b\xf0\x00\x00\x00",7));
     /* Build each trampoline on a private image mapping. No hook is enabled
        and the fixture never calls into the mapped executable. */
-    const int sites[] = {0x1230f90,0x1227ea0,0x122ae70,0x1225e40,0x134b340,0x3985a0,0x15870a0,0x15416e0,0x15365e0,0x15383d0,0x1582330,0x120d5b0,0x384840};
+    const int sites[] = {0x1230f90,0x1227ea0,0x122ae70,0x1225e40,0x134b340,0x3985a0,0x15870a0,0x15416e0,0x15365e0,0x15383d0,0x1582330,0x15f3700,0x1550d20,0x120d5b0,0x384840};
     assert(MH_Initialize()==MH_OK);
     for (unsigned i=0; i<ARRAYSIZE(sites); ++i) {
         void *trampoline = NULL;
@@ -869,6 +962,71 @@ static void verify_stationary_mouse_release(void)
     settings_row[0x180]=1;
 }
 
+/* Open the gameplay wheel, tap the binding and run the native query. */
+static void tap_wheel(void)
+{
+    static uint64_t opened=5000;
+    input[0x4640+0x1b8]=1; input[0x4660+toggle[0].code[0]]=0;
+    *(uint64_t *)(ctrl+0x98)=++opened;
+    on_button(ctrl,input);
+    input[0x4660+toggle[0].code[0]]=1; on_button(ctrl,input); assert(pending);
+    apply_pending(eq,WEAPON_GROUP,true); assert(!pending);
+    input[0x4660+toggle[0].code[0]]=0; on_button(ctrl,input);
+}
+
+static void reopen_save(void)
+{
+    load_fixture(); card_history=library;
+    ++load_generation; player_context(ctrl,actor,eq);
+}
+
+/* Buy and equip on II, return to I, then sell one of the new weapons. The
+   layout file and the next game load still name the sold instance. */
+static void verify_sold_weapon(void)
+{
+    InventoryMap *carried=(InventoryMap *)(inv+0x60);
+    memset(stash_slots,0,sizeof stash_slots); ((InventoryMap *)(overflow+0x58))->used=0;
+    for (int i=0;i<9;++i) bag[i].hash=i+1;
+    carried->used=9;
+    WheelPair pair={.anchor=melee_anchor(actor,eq)};
+    pair.page[0].slot[0]=fixture_id(0); pair.page[0].slot[3]=fixture_id(1);
+    pair.page[1].slot[1]=fixture_id(5); pair.page[1].slot[2]=fixture_id(6); pair.page[1].slot[4]=fixture_id(7);
+    pair.quick[1].marked=(WeaponPick){fixture_id(6),1};
+    pair.quick[1].previous=(WeaponPick){fixture_id(7),0};
+    library=(Library){.version=LIBRARY_VERSION}; upgrade_pending=false;
+    int index=-1; assert(store_pair(&index,&pair) && index==0);
+    memset(slots,0,sizeof slots); slots[0]=items[0]; slots[3]=items[1];
+    memset(ctrl+MARKED_PICK,0xff,sizeof(NativePick)*3);
+
+    /* A carried weapon that is still loading, or a bag that disagrees with
+       its own count, proves nothing. The slots and the file are untouched. */
+    reopen_save();
+    handles[6][15]=0; tap_wheel();
+    assert(!session.pair.active && slots[0]==items[0] && !memcmp(session.pair.page,pair.page,sizeof pair.page));
+    handles[6][15]=8; bag[6].hash=0; tap_wheel();
+    assert(!session.pair.active && slots[0]==items[0] && !memcmp(session.pair.page,pair.page,sizeof pair.page));
+    load_fixture(); assert(!memcmp(library.pairs[0].page,pair.page,sizeof pair.page));
+
+    /* Sold: the bag is complete without it. The first tap switches. */
+    --carried->used; reopen_save(); tap_wheel();
+    assert(session.pair.active==1 && !session.notice && !session.recovery);
+    assert(slots[1]==items[5] && !slots[2] && slots[4]==items[7] && !slots[0] && !slots[3]);
+    WheelPair cleaned=pair;
+    cleaned.active=1; cleaned.page[1].slot[2]=empty_id; cleaned.quick[1].marked=(WeaponPick){0};
+    assert(!memcmp(&session.pair.page,&cleaned.page,sizeof cleaned.page));
+    assert(!memcmp(&session.pair.quick[1],&cleaned.quick[1],sizeof cleaned.quick[1]));
+    expect_pick(MARKED_PICK,-1,-1); expect_pick(PREVIOUS_PICK,4,0);
+
+    /* Save on either wheel and reload. Both pages stay linked. */
+    reopen_save(); assert(library.count==1 && !memcmp(library.pairs[0].page,cleaned.page,sizeof cleaned.page));
+    tap_wheel(); assert(session.index==0 && !session.pair.active && slots[0]==items[0] && slots[3]==items[1]);
+    reopen_save(); tap_wheel(); assert(session.index==0 && session.pair.active==1 && slots[1]==items[5] && !slots[2]);
+
+    /* Getting the same instance back does not put it back on the wheel. */
+    bag[6].hash=7; ++carried->used;
+    tap_wheel(); tap_wheel(); assert(session.pair.active==1 && !slots[2] && library.count==1);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc==2); verify_image(argv[1]); setup();
@@ -932,11 +1090,13 @@ int main(int argc, char **argv)
     verify_card_layout();
     verify_picker_numeral();
     verify_grid();
+    verify_trader();
     verify_exclusive_upgrade();
     verify_stash_deposits();
     verify_independent_quick_swap();
     verify_stationary_mouse_release();
+    verify_sold_weapon();
     assert(DeleteFileW(library_path));
     verify_profile_upgrade();
-    puts("Passed Steam hook sites, bindings, loadouts, stationary mouse release, recovery, HUD, cards, stash transfers, per-wheel Quick Swap and migrations.");
+    puts("Passed Steam hook sites, bindings, loadouts, stationary mouse release, recovery, HUD, cards, trader Sell markers, stash transfers, sold weapons, per-wheel Quick Swap and migrations.");
 }

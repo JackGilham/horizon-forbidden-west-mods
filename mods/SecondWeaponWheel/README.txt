@@ -1,4 +1,4 @@
-Second Weapon Wheel 1.1.1
+Second Weapon Wheel 1.1.3
 Horizon Forbidden West Complete Edition for Windows | Steam 1.5.80.0
 
 Second Weapon Wheel adds six weapon slots on a second page of Aloy's weapon
@@ -25,10 +25,12 @@ Using the wheels
    pages. Releasing the wheel selects the weapon shown in the center.
 
 Switching pages in the picker changes the active equipped set immediately.
-Inventory and the carried side of the stash show one numeral and slot icon
-per assigned weapon. Two copies of a weapon can be assigned independently.
+Inventory, the carried side of the stash and a trader's Sell screen show one
+numeral and slot icon per assigned weapon. Two copies of a weapon can be
+assigned independently.
 Storing a weapon frees its slot. To use it again, retrieve it and assign it
-from Inventory.
+from Inventory. If you sell a weapon or no longer carry it, its slot is
+emptied when you switch to that wheel.
 
 Quick Swap
 Enable the game's Quick Swap setting. On Wheel I, highlight a weapon and
@@ -69,9 +71,9 @@ Version 1.1.0 imports loadouts.bin on first use and keeps that file for
 1.0.0. A downgrade uses the layouts from before the upgrade.
 
 Fixed challenge loadouts can temporarily block a switch. Heavy weapons use
-a separate game system. If a saved weapon is unavailable, check your bag
-and open the stash. The mod can clear a confirmed stash transfer. If a
-switch is interrupted, follow the on-screen prompt to restore the wheel.
+a separate game system. "A saved weapon is unavailable" usually means the
+game is still loading a weapon you carry. Wait a moment and switch again. If
+a switch is interrupted, follow the on-screen prompt to restore the wheel.
 For support, include the affected slots and %TEMP%\HFW-SecondWeaponWheel.log.
 
 Uninstall

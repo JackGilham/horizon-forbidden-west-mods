@@ -342,6 +342,8 @@ static bool switch_wheel(Object actor, Object equipment)
         resolved=resolve_bank(actor,&next.page[target],&destinations);
     }
     if (session.dirty) return false;
+    if (!resolved && clear_missing(actor,&next,target))
+        resolved=resolve_bank(actor,&next.page[target],&destinations);
     if (!resolved || !resolve_bank(actor, &before, &restore)) {
         feedback("A saved weapon is unavailable", "Could not resolve every carried weapon by instance ID.\r\n");
         return false;
@@ -544,6 +546,8 @@ static void start(void)
         {0x15365e0, (void *)populate_cards, (void **)&stock_population},
         {0x15383d0, (void *)refresh_cards, (void **)&stock_equipped_refresh},
         {0x1582330, (void *)populate_stash_cards, (void **)&stock_stash_population},
+        {0x15f3700, (void *)begin_trader_cards, (void **)&stock_trader_begin},
+        {0x1550d20, (void *)populate_sell_cards, (void **)&stock_sell_population},
         {0x120d5b0, (void *)deposit_weapon, (void **)&stock_deposit},
         {0x384840, (void *)card_factory, (void **)&stock_factory}
     };
@@ -557,7 +561,7 @@ static void start(void)
         while (i < created && MH_QueueEnableHook(game+hooks[i].rva) == MH_OK) ++i;
         if (i == created && MH_ApplyQueued() == MH_OK) {
             ready = true;
-            report("Second Weapon Wheel 1.1.1 ready.\r\n");
+            report("Second Weapon Wheel 1.1.3 ready.\r\n");
             return;
         }
     }

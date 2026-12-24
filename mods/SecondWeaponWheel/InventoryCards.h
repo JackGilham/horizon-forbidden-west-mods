@@ -1,7 +1,8 @@
 #pragma once
 
-/* Inventory and the carried side of the stash use separate instances of the
-   same 110x110 prefab. Stored weapons have no wheel assignment. */
+/* Inventory, the carried side of the stash and the trader use separate
+   instances of the same 110x110 prefab. Stored weapons have no wheel
+   assignment. */
 typedef struct { BYTE panel[16], font[16]; } CardArt;
 static const CardArt grid_art[]={
     { /* Inventory 71865:8879 */
@@ -10,10 +11,14 @@ static const CardArt grid_art[]={
     { /* Stash, carried 72859:2046 */
       {0x4a,0xa2,0xe9,0x25,0xcf,0x1d,0x39,0xde,0x93,0xfa,0xe9,0x45,0x7c,0xe9,0x56,0x20},
       {0xd6,0xa2,0x43,0xd8,0xed,0x7b,0x30,0xad,0xbd,0x23,0x2e,0xfb,0x45,0x9e,0x0f,0x2f} },
+    { /* Trader 39307:1897 */
+      {0x14,0x4a,0x3e,0x9c,0xcc,0x8f,0x32,0xd2,0xb9,0xa6,0x07,0x10,0xa2,0x21,0xcb,0xf0},
+      {0xa6,0x13,0xea,0x9a,0x21,0x43,0x36,0x1c,0xbf,0xae,0x6a,0x8f,0xad,0x02,0x07,0xe1} },
 };
 static const char badge_key[] = "second_weapon_wheel_slot";
 static Object (*stock_factory)(Object,Object);
 static void (*stock_population)(Object), (*stock_equipped_refresh)(Object), (*stock_stash_population)(Object);
+static void (*stock_sell_population)(Object), (*stock_trader_begin)(Object,BYTE);
 static void *(*menu_alloc)(size_t);
 static void (*push_tag)(void *,Object);
 static bool (*model_bool)(Object,Object,const BYTE *), (*model_object)(Object,Object,char **,Object *);
@@ -205,9 +210,9 @@ static bool read_card_loadout(Object equipment, WheelPair *pair)
     return ok;
 }
 
-enum CardField { INVENTORY_ITEM, RIGHT_CAPTION, STOCK_ICON, STOCK_VISIBLE, ROW_VISIBLE, CARD_FIELD_COUNT };
+enum CardField { CARD_ITEM, RIGHT_CAPTION, STOCK_ICON, STOCK_VISIBLE, ROW_VISIBLE, CARD_FIELD_COUNT };
 static const char *const card_fields[CARD_FIELD_COUNT]={
-    [INVENTORY_ITEM]="inventoryItem", [RIGHT_CAPTION]=badge_key,
+    [RIGHT_CAPTION]=badge_key, /* Each menu names its own CARD_ITEM key. */
     [STOCK_ICON]="special_icon", [STOCK_VISIBLE]="is_top_right_visible",
     [ROW_VISIBLE]="is_visible"
 };
@@ -229,7 +234,7 @@ static void mark_card(Object model, Object card, const WheelPair *pair, Object i
         Object visible_node=lookup_node(card,&keys[ROW_VISIBLE],0);
         if (!visible_node || *(int *)(visible_node+0x30)!=1 || !visible_node[0x20]) pair=NULL;
     }
-    Object node=pair ? lookup_node(card,&keys[INVENTORY_ITEM],0) : NULL;
+    Object node=pair ? lookup_node(card,&keys[CARD_ITEM],0) : NULL;
     Object item=node && *(int *)(node+0x30)==5 ? ref_at(node,0x20) : NULL;
     Object texture=NULL;
     const char *numeral="";
@@ -272,23 +277,14 @@ static void mark_card(Object model, Object card, const WheelPair *pair, Object i
     }
 }
 
-static void paint_cards(Object menu)
+/* A single linear pass over the same content/item children visited by stock
+   RefreshEquippedWeapons. Child keys are engine UTF-8 strings. */
+static void mark_grid(Object model, const char *item_key, const WheelPair *pair, Object icons, bool preserve_stock)
 {
-    if (!ready || !menu) return;
-    const MenuRefs *root=(const MenuRefs *)(menu+0xa8);
+    const MenuRefs *root=(const MenuRefs *)(model+0x18);
     if (!valid_refs(root) || !root->count) return;
-    WheelPair pair={0};
-    /* Both native entry points finish their stock writes before we get here.
-       Unavailable or unrecognised loadouts clear any recycled model labels. */
-    bool weapons=menu[0x121]==0;
-    Object config=ref_at(menu,0x50);
-    Object icons=config ? ref_at(config,0xd8) : NULL;
-    bool known=weapons && read_card_loadout(ref_at(menu,0x1b8),&pair);
-    Object model=menu+0x90;
     char *keys[CARD_FIELD_COUNT]={0};
-    for (int i=0;i<CARD_FIELD_COUNT;++i) make_string(&keys[i],card_fields[i]);
-    /* A single linear pass over the same content/item children visited by
-       stock RefreshEquippedWeapons. Child keys are engine UTF-8 strings. */
+    for (int i=0;i<CARD_FIELD_COUNT;++i) make_string(&keys[i],i==CARD_ITEM ? item_key : card_fields[i]);
     for (int i=0;i<root->count;++i) {
         Object group=root->items[i];
         if (!group || !ref_at(group,0) || strcmp(*(char **)group,"content")) continue;
@@ -297,10 +293,41 @@ static void paint_cards(Object menu)
         for (int j=0;j<rows->count;++j) {
             Object card=rows->items[j];
             if (card && ref_at(card,0) && !strcmp(*(char **)card,"item"))
-                mark_card(model,card,known ? &pair : NULL,icons,keys,weapons && !known);
+                mark_card(model,card,pair,icons,keys,preserve_stock);
         }
     }
     for (int i=0;i<CARD_FIELD_COUNT;++i) release_string(&keys[i]);
+}
+
+static void paint_cards(Object menu)
+{
+    if (!ready || !menu) return;
+    WheelPair pair={0};
+    /* Both native entry points finish their stock writes before we get here.
+       Unavailable or unrecognised loadouts clear any recycled model labels. */
+    bool weapons=menu[0x121]==0;
+    Object config=ref_at(menu,0x50);
+    bool known=weapons && read_card_loadout(ref_at(menu,0x1b8),&pair);
+    mark_grid(menu+0x90,"inventoryItem",known ? &pair : NULL,config ? ref_at(config,0xd8) : NULL,weapons && !known);
+}
+
+/* The trader's tabs all rewrite one set of rows and start with this step of
+   its grouping helper. Clear our numerals here so a weapon marked on Sell
+   leaves nothing behind on Buy or Buyback. Stock resets its own markers. */
+static void begin_trader_cards(Object helper, BYTE category)
+{
+    stock_trader_begin(helper,category);
+    Object model=ready && helper ? ref_at(helper,8) : NULL;
+    if (model) mark_grid(model,"item",NULL,NULL,true);
+}
+
+static void populate_sell_cards(Object menu)
+{
+    stock_sell_population(menu);
+    WheelPair pair={0};
+    if (!ready || !menu || menu[0x1a2] || !read_card_loadout(ref_at(menu,0x180),&pair)) return;
+    Object config=ref_at(menu,0x50);
+    mark_grid(menu+0x90,"item",&pair,config ? ref_at(config,0xb8) : NULL,true);
 }
 
 static void populate_cards(Object menu)
@@ -331,5 +358,11 @@ static bool card_sites(Object image)
            !memcmp(image+0x158126e,"\x48\x83\xc1\xe0\xe8\x09\xcb\xc8\xff",9) &&
            !memcmp(image+0x15365e0,"\x40\x55\x53\x56\x57\x41\x54\x41\x55",9) &&
            !memcmp(image+0x15383d0,"\x48\x85\xc9\x0f\x84\xce\x06\x00\x00",9) &&
-           !memcmp(image+0x15385b8,"\x83\x7b\x30\x05\x0f\x85\xdc\x01\x00\x00",10);
+           !memcmp(image+0x15385b8,"\x83\x7b\x30\x05\x0f\x85\xdc\x01\x00\x00",10) &&
+           !memcmp(image+0x15f3700,"\x48\x8b\xc4\x88\x50\x10\x55\x53\x56\x48\x8d\x68\xa1",13) &&
+           !memcmp(image+0x1550d20,"\x48\x89\x4c\x24\x08\x55\x53\x56\x57\x41\x54\x41\x55",13) &&
+           !memcmp(image+0x15510fb,"\x45\x0f\xb6\x86\xa2\x01\x00\x00\x49\x8b\xd5\xe8\xf5\x30\x00\x00",16) &&
+           !memcmp(image+0x15521cf,"\x4d\x8b\xa4\x24\x80\x01\x00\x00",8) &&
+           !memcmp(image+0x1552301,"\x49\x8b\x44\x24\x50\x4d\x8d\xbc\x24\x90\x00\x00\x00",13) &&
+           !memcmp(image+0x1552318,"\x48\x8b\x90\xb8\x00\x00\x00",7);
 }

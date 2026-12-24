@@ -127,6 +127,23 @@ static int instance_count(const InventoryMap *map,const ItemId *id)
     return seen==map->used ? matches : -1;
 }
 
+/* A sold weapon is absent from a complete bag. Empty its slot so the rest of
+   the page stays usable. A weapon still in the bag, or a bag that cannot be
+   read in full, keeps every assignment. */
+static bool clear_missing(Object actor,WheelPair *pair,unsigned page)
+{
+    Object carried=component(actor+0xa0,game+0x21e41d0);
+    if (!carried) return false;
+    Deposit missing[WHEEL_SLOTS], *list=NULL;
+    for (int i=0;i<WHEEL_SLOTS;++i) {
+        const ItemId *id=&pair->page[page].slot[i];
+        if (equal_id(id,&empty_id) || instance_count((const InventoryMap *)(carried+0x60),id)!=0) continue;
+        missing[i]=(Deposit){.weapon=*id,.next=list};
+        list=&missing[i];
+    }
+    return list && clear_stored(pair,NULL,list);
+}
+
 static bool deposit_weapon(Object overflow,Object *ref,int quantity)
 {
     Deposit event={.generation=load_generation};
