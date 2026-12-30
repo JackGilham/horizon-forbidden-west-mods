@@ -54,7 +54,7 @@ With the game closed, open plugins\OutfitWheel.ini. Under Display, set [b]ScaleP
 
 [b]OutfitModifier[/b] sets the keyboard shortcut modifier (Shift by default). [b]SwitchWheel[/b] sets the controller button for switching rings (LeftStick). Each device has its own [b]NextPage[/b] binding (B on keyboard and RightStick on controller). The outfit shortcuts follow the game's weapon-slot bindings.
 
-If you have Mod Settings, you can also edit these in Settings > Mods > Outfit Wheel. Restart the game after changing the settings.
+Restart the game after changing the settings.
 
 [b]Requirements and installation[/b]
 
@@ -73,6 +73,7 @@ Close the game. Disable or remove Outfit Wheel in Vortex and deploy again. For m
 Me and Codex
 [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223?tab=files]Native Loader 1.1[/url] by ewanhowell5195
 [url=https://github.com/TsudaKageyu/minhook/tree/v1.3.4]MinHook[/url] by Tsuda Kageyu
+[url=https://github.com/ShadelessFox/odradek]Odradek[/url] by ShadelessFox and contributors
 
 Nexus changelog entry for 1.1.1
 

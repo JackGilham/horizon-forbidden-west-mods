@@ -21,7 +21,6 @@ MODS = {
     "ShieldwingGlide": "Shieldwing Glide",
     "ClimbingAssist": "Climbing Assist",
     "CliffRoutePrototype": "Cliff Route Prototype",
-    "ModSettings": "Mod Settings",
     "WeaponTechniquesPerAmmoType": "Weapon Techniques per Ammo Type",
     "ValorSurgeSwitcher": "Valor Surge Switcher",
     "OutfitWheel": "Outfit and Valor Surge Wheel",
@@ -38,7 +37,7 @@ RELEASES = {"UntimedHuntingGrounds": "1.0.0", "RecoverDetachedMachineParts": "1.
             "ClimbingAssist": "1.0.0", "WeaponTechniquesPerAmmoType": "1.0.0",
             "OutfitWheel": "1.2.2", "SecondWeaponWheel": "1.1.3",
             "GhostProgression": "1.0.1"}
-PLAYTEST_VERSIONS = {"ModSettings": "0.2.2", "CliffRoutePrototype": "0.2.2",
+PLAYTEST_VERSIONS = {"CliffRoutePrototype": "0.2.2",
                      "FasterCrafting": "0.1.1",
                      "FluidMeleeCombat": "0.17.1",
                      "ValorSurgeSwitcher": "0.5.2",
@@ -126,16 +125,6 @@ def main():
             resource = tmp / (name + ".res")
             subprocess.run([zig, "rc", "/fo", str(resource), str(rc)], check=True)
             flags.append(str(resource))
-            if name == "ModSettings":
-                for unit in ("Discovery", "Ini", "MenuModel"):
-                    obj = tmp / (unit + ".o")
-                    subprocess.run([zig, "c++", "-target", "x86_64-windows-gnu", "-std=c++17",
-                                    "-Os", "-Wall", "-Wextra", "-Werror", "-c", str(ROOT / name / (unit + ".cpp")),
-                                    "-o", str(obj)], check=True)
-                    flags.append(str(obj))
-                for unit in ("NativePane", "NativeControls", "ControlsView", "Keyboard"):
-                    flags.append(str(ROOT / name / (unit + ".c")))
-                flags.append("-lc++")
             if name == "MachineLab":
                 flags.extend(str(ROOT / name / unit) for unit in ("Panel.c", "PlayerTools.c", "Spawning.c"))
             if name == "SharpshotRange":

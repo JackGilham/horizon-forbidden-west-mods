@@ -17,7 +17,6 @@ static void load_controls(void)
 {
     outfits_enabled = read_finite_setting(L"OutfitWheel.ini",L"Wheels",L"Outfits",1) != 0;
     valor_enabled = read_finite_setting(L"OutfitWheel.ini",L"Wheels",L"ValorSurges",1) != 0;
-    /* On/Off gives Mod Settings a toggle. Older INIs have no entry. */
     wchar_t value[32];
     remember_category = !read_setting_text(L"OutfitWheel.ini",L"Wheels",L"RememberCategory",value,ARRAYSIZE(value)) ||
                         (_wcsicmp(value,L"Off") && _wcsicmp(value,L"False") && _wcsicmp(value,L"No") &&

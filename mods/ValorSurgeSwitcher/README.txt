@@ -33,9 +33,8 @@ Selecting a surge on the wheel is silent.
 
 Changing the controls
 
-With Mod Settings installed, open Settings > Mods > Valor Surge Switcher.
-Choose Keyboard or Controller and edit PreviousSurge or NextSurge.
-You can also edit plugins\ValorSurgeSwitcher.ini beside the mod DLL.
+Edit plugins\ValorSurgeSwitcher.ini beside the mod DLL.
+Choose [Keyboard] or [Controller] and edit PreviousSurge or NextSurge.
 Restart Horizon to apply changes. The wheel shows the configured controls.
 
 Keyboard accepts A-Z, 0-9, F1-F12, Mouse1-Mouse5 and these names:

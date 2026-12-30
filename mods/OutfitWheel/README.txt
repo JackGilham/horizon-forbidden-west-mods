@@ -93,8 +93,7 @@ the gap between the rings leaves your equipment as it was.
 Story restrictions on changing outfits still apply.
 
 Wheel size and bindings
-Edit plugins\OutfitWheel.ini beside the DLL or open Settings > Mods > Outfit
-Wheel if you have Mod Settings. Restart Horizon after editing.
+Edit plugins\OutfitWheel.ini beside the DLL. Restart Horizon after editing.
 
 Under [Wheels], RememberCategory=On keeps your last category between
 openings. Set RememberCategory=Off to start on Outfits every time.

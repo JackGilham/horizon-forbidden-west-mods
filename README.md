@@ -9,7 +9,6 @@ Each mod has its own installation and configuration instructions.
 | Extended Focus | [README](mods/ExtendedFocus/README.txt) |
 | Fluid Melee Combat (playtest) | [Controls, presets and testing](mods/FluidMeleeCombat/README.txt) |
 | Ghost Progression | [Skills and installation](mods/GhostProgression/README.txt) |
-| Mod Settings | [README](mods/ModSettings/README.txt) |
 | Outfit and Valor Surge Wheel | [Controls and configuration](mods/OutfitWheel/README.txt) |
 | Recover Detached Machine Parts | [README](mods/RecoverDetachedMachineParts/README.txt) |
 | Second Weapon Wheel | [Controls and Inventory setup](mods/SecondWeaponWheel/README.txt) |
