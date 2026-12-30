@@ -47,11 +47,10 @@ static struct {
 /* Match ShieldBlockComponent's retaliation at 12d1932 / 12d1c46. It
    creates a fresh MeleeAttack chain, never reuses the aggressor's event.
    The queue copies the packet and retains its own references. */
-static bool retaliate(Object actor, Object enemy, Object type, Object contact)
+static bool retaliate(Object actor, Object enemy, Object type, Object contact, int part, float severity)
 {
     if (!ptr(game,0x8982c98) || !ptr(game,0x8982a88) || !ptr(game,0x8982c40) ||
         !ptr(enemy,0xd0) || !resource(type,0x18a7420,&physical_type)) return false;
-    int part = response.part(enemy);
     if (part < 0) return false;
     _Alignas(16) BYTE info[0xa0]={0}, packet[0xc0]={0}, header[16]={0};
     _Alignas(16) const float impulse[4]={0};
@@ -62,7 +61,7 @@ static bool retaliate(Object actor, Object enemy, Object type, Object contact)
         int flags = 8 | 64; /* NonLethal and NoModifiers. No HP, tear or impulse. */
         memcpy(header,&type,8);
         memcpy(header+8,&flags,4);
-        response.init(packet,event,header,0,impulse,cfg.severity,part);
+        response.init(packet,event,header,0,impulse,severity,part);
         for (size_t i=0; i<3; ++i) {
             float normal = -number(contact,0x60+4*i);
             memcpy(packet+0x50+4*i,&normal,4);
@@ -163,6 +162,7 @@ typedef struct {
     float side, lift; /* signed model-space response, right and up positive */
     float x, z;       /* measured metres from the player's origin */
     bool measured, heavy;
+    float push[2];    /* unit, model X and Y, away from the attacker */
 } BlockPoint;
 
 static float signed_unit(float value)
@@ -181,6 +181,11 @@ static BlockPoint block_point(const Pose *body, const Pose *enemy, Object contac
     double right=x*body->basis[0][0]+y*body->basis[0][1];
     if (isfinite(right) && isfinite(length) && length>.001)
         point.side=signed_unit((float)(right/length));
+    /* Straight back when the attacker shares her position. */
+    double ahead=x*body->basis[1][0]+y*body->basis[1][1], away=hypot(right,ahead);
+    bool bearing=isfinite(away) && away>.001;
+    point.push[0]=bearing ? (float)(-right/away) : 0;
+    point.push[1]=bearing ? (float)(-ahead/away) : -1;
     double hit[3], across=0, height=0, distance=0;
     memcpy(hit,contact+0x48,sizeof hit);
     for (int j=0;j<3;++j) {
@@ -238,9 +243,10 @@ static void trace_parry(double now, const char *result, double age, double direc
     trace_event(now,age,direction,"%s",result);
 }
 
-enum { CUE_RAISE=1, CUE_FLASH=2, CUE_SOUND=4, CUE_BLOCK=8, CUE_BLOCK_SOUND=16 };
+enum { CUE_RAISE=1, CUE_FLASH=2, CUE_SOUND=4, CUE_BLOCK=8, CUE_BLOCK_SOUND=16, CUE_FREEZE=32, CUE_KICK=64,
+       CUE_WIN=CUE_FLASH|CUE_SOUND|CUE_FREEZE|CUE_KICK };
 typedef struct {
-    double at;
+    double at, floor;
     float elapsed, speed;
     bool active, planting;
 } GuardStep;
@@ -259,9 +265,14 @@ typedef struct {
     /* wanted lasts from a fresh press until its release, a break or a
        spear attack. plain marks a guard raised with no timed window. */
     bool wanted, plain;
+    /* The parry came from a button combination, whose first button may
+       have reached the game before the second one went down. */
+    bool combo;
+    /* A win that has yet to earn its valor. */
+    bool valor;
     BlockPoint point;
     unsigned cues, traced;
-    GuardStep step;
+    GuardStep step, shove;
 } Guard;
 static Guard guard;
 static SRWLOCK guard_lock = SRWLOCK_INIT;
@@ -368,11 +379,6 @@ static const char *guard_state(Object actor, Object dodge, bool *floor)
     return NULL;
 }
 
-static const char *guard_blocker(Object actor, Object dodge)
-{
-    return guard_state(actor,dodge,NULL);
-}
-
 static bool recent_floor(double last, double now)
 {
     return cfg.floor_grace>0 && now>=last && now-last<=cfg.floor_grace;
@@ -398,18 +404,67 @@ static void end_guard(double age)
     guard.release_age=age;
 }
 
-static bool ready_on_foot(Object actor, Object dodge)
-{
-    return !guard_blocker(actor,dodge);
-}
-
+/* Seconds after a combination press in which a new attack is its own. */
+#define COMBO_LEAK .15
 static bool new_spear_action(const Guard *g, Object weapon)
 {
     if (!weapon) return false;
     double started=timestamp(weapon,0x1c0);
     /* The exit tag can expire before the guard. Keep comparing against
        the original timestamp even for an interrupt on the press tick. */
-    return isfinite(started) && started>=g->pressed && started!=g->attack;
+    return isfinite(started) && started>=g->pressed && started!=g->attack &&
+           !(g->combo && started<=g->pressed+COMBO_LEAK);
+}
+
+/* Cut a grounded swing, or a charge that has not been released. Returns
+   false while the spear cannot be interrupted safely on this tick. */
+static bool cut_spear(Object melee, Object manager, bool charge, int *clip)
+{
+    if (!melee || !safe_queue(melee)) return false;
+    Object entry=ptr(melee,0x250);
+    enum DamagePhase phase=damage_phase(melee);
+    if (entry) {
+        if (move_index(melee)<0 || !tag(manager,integer(entry,8)) || phase==INVALID_EVENTS) return false;
+        *clip=integer(entry,8);
+    } else if (!charge || phase!=NO_DAMAGE || integer(melee,0x1c8)!=2 ||
+               !tag(manager,integer(melee,0x388))) return false;
+    interrupt_swing(melee,NULL);
+    return true;
+}
+
+/* Undo the attack a combination's first button started. The game saw that
+   button for a frame or two, before the second one completed the parry. */
+static void cut_leaked_attack(const Guard *g, Object actor, Object dodge, double now)
+{
+    Object melee=spear(actor);
+    if (!g->combo || !melee) return;
+    double started=timestamp(melee,0x1c0);
+    bool swing=isfinite(started) && started>=g->pressed && started!=g->attack &&
+               started<=g->pressed+COMBO_LEAK;
+    if (!swing && (ptr(melee,0x250) || now-g->pressed>COMBO_LEAK)) return;
+    int clip=-1;
+    if (!cut_spear(melee,ptr(dodge,0x58),true,&clip)) return;
+    AcquireSRWLockExclusive(&guard_lock);
+    if (guard.pressed==g->pressed && same_player(&guard,actor)) {
+        if (swing) guard.attack=started;
+        if (clip>=0) guard.clip_tag=clip;
+    }
+    ReleaseSRWLockExclusive(&guard_lock);
+    notice(PAD_LEAK);
+}
+
+/* Shared pad buttons only become a parry in combat on foot. Rolls and hit
+   reactions count, since a hold raises the guard once Aloy is free. */
+static bool on_foot(Object actor, Object dodge, Object input)
+{
+    BYTE zero=0;
+    Object action=ptr(ptr(dodge,0x30),0x20);
+    Object index=action ? action_index(input,action,&zero) : NULL;
+    if (!index || integer(index,0)<0 || !game_focused() || ptr(actor,0x80) ||
+        !(walking(actor) || in_reaction(actor))) return false;
+    Object climb=find(actor,0x21a3080), focus=find(actor,0x21bc370), wheel=find(actor,0x21e6c30);
+    return !(climb && climb[0x50]) && !(focus && focus[0x164]>=3) &&
+           !(wheel && timestamp(wheel,0x98)!=-DBL_MAX);
 }
 
 /* A damage row can arrive between input updates. Close the exact guard
@@ -455,6 +510,22 @@ static float impact_pulse(double seconds)
            1-smooth_weight(((float)elapsed-cfg.pulse_rise)/cfg.pulse_fall);
 }
 
+/* Two beats. She gives under the blow while the attacker is frozen, then
+   throws it aside. The machine log runs near 30 ticks a second, so each
+   beat has to last several of them to be seen. A paid block only gives. */
+static void answer_blow(double since, bool ordinary, float *absorb, float *sweep)
+{
+    float clip=brace_time(since,cfg.pose_blend), after=clip-cfg.pose_blend;
+    float s=fmaxf(0,fminf(1,after/.15f));
+    *absorb=smooth_weight(clip/cfg.pose_blend)*(1-smooth_weight(after/(ordinary ? .20f : .12f)));
+    *sweep=ordinary ? 0 : 1-(1-s)*(1-s);
+    if (ordinary) *absorb*=.55f;
+}
+
+/* Knock a blow out to the side it came from. A central one opens left,
+   away from the body, because the shield is on that arm. */
+static float throw_side(const BlockPoint *point) { return point->side>.25f ? 1 : -1; }
+
 /* Drive both the pose and the mesh from the same contact. A held shield
    settles back to the raise pose after a hit. A tap finishes its recoil
    even if the player has already released the button. */
@@ -464,10 +535,17 @@ typedef struct {
     float settle, rest;
 } GuardView;
 
-static GuardView guard_view(const Guard *g, double now, float duration)
+/* How long Aloy holds her answer to a timed win. */
+static float win_time(void)
+{
+    return cfg.reaction>0 ? fmaxf(cfg.pose_impact,cfg.reaction_time) : cfg.pose_impact;
+}
+
+static GuardView guard_view(const Guard *g, double now, float block, float win)
 {
     GuardView view={.age=now-g->pressed,.hold=g->release_age};
     view.ordinary=g->block_at>=g->pressed && g->block_at>g->success;
+    float duration=view.ordinary ? block : win;
     double at=view.ordinary ? g->block_at : g->success;
     view.since=now-at;
     view.impact=(view.ordinary || g->deflected) && view.since>=0;
@@ -490,6 +568,18 @@ static GuardView guard_view(const Guard *g, double now, float duration)
 /* 13b538a requests local walking velocity. The game still applies its
    movement modifiers, time step, body transform and collision handling.
    Integrate distance once per tick, even when velocity is queried twice. */
+static bool can_drive(const Guard *g, const GuardStep *s, double from, float span, Object state,
+                      Object actor, Object dodge, const Vector *out, double now, float dt, bool *floor)
+{
+    if (!(now>=from && now-from<span && now>=g->last && now-g->last<=.1 &&
+          now>=s->at && (s->at!=-DBL_MAX ? now-s->at : now-from)<=.1 &&
+          dt>0 && dt<=.1f && isfinite(out->x) && isfinite(out->y) && GetTickCount64()-g->sampled<=500 &&
+          ptr(ptr(actor,0x300),0x1a8)==state && timestamp(dodge,0x80)==-DBL_MAX &&
+          !guard_state(actor,dodge,floor) && game_focused())) return false;
+    Object weapon=spear(actor);
+    return !new_spear_action(g,weapon) && !(weapon && tag(ptr(dodge,0x58),integer(weapon,0x388)));
+}
+
 static void parry_step(Object state, Object actor, Object dodge, Vector *out, double now, float dt)
 {
     if (!atomic_load_explicit(&live_guard,memory_order_relaxed)) return;
@@ -505,16 +595,7 @@ static void parry_step(Object state, Object actor, Object dodge, Vector *out, do
         ReleaseSRWLockExclusive(&guard_lock);
     }
     if (!g.step.active || !g.armed) return;
-    bool valid=now>=g.pressed && now-g.pressed<cfg.window && now>=g.last && now-g.last<=.1 &&
-               now>=g.step.at && (g.step.at!=-DBL_MAX ? now-g.step.at : now-g.pressed)<=.1 &&
-               dt>0 && dt<=.1f && isfinite(out->y) && GetTickCount64()-g.sampled<=500 &&
-               ptr(ptr(actor,0x300),0x1a8)==state && timestamp(dodge,0x80)==-DBL_MAX &&
-               ready_on_foot(actor,dodge) && game_focused();
-    if (valid) {
-        Object weapon=spear(actor);
-        if (new_spear_action(&g,weapon) || (weapon && tag(ptr(dodge,0x58),integer(weapon,0x388))))
-            valid=false;
-    }
+    bool valid=can_drive(&g,&g.step,g.pressed,cfg.window,state,actor,dodge,out,now,dt,NULL);
     float speed=0;
     AcquireSRWLockExclusive(&guard_lock);
     if (guard.armed && guard.step.active && guard.pressed==g.pressed && same_player(&guard,actor)) {
@@ -533,6 +614,53 @@ static void parry_step(Object state, Object actor, Object dodge, Vector *out, do
     if (speed>0) {
         out->y+=speed;
         notice(PARRY_STEP);
+    }
+}
+
+/* A deflected blow drives her back over its own ground. 7394 covers 2.2 m in
+   its first 400 ms. Take most of the distance early, then let the boots bite.
+   Her own steering drops out and returns as the push fades, or walking into
+   the attacker would cancel it. Dodging or using the spear ends it, and
+   collision remains the game's own. Rough ground can lose the floor for a
+   few ticks. Wait that out, but never push while she is in the air. */
+static void parry_shove(Object state, Object actor, Object dodge, Vector *out, double now, float dt)
+{
+    if (!atomic_load_explicit(&live_guard,memory_order_relaxed)) return;
+    AcquireSRWLockShared(&guard_lock);
+    Guard g=guard;
+    ReleaseSRWLockShared(&guard_lock);
+    if (!g.shove.active || !same_player(&g,actor)) return;
+    bool floor=false;
+    bool valid=g.deflected && !g.hidden &&
+               can_drive(&g,&g.shove,g.success,cfg.shove_time+.1f,state,actor,dodge,out,now,dt,&floor);
+    float speed=0, steer=1;
+    AcquireSRWLockExclusive(&guard_lock);
+    if (guard.shove.active && guard.success==g.success && same_player(&guard,actor)) {
+        GuardStep *s=&guard.shove;
+        if (!valid) s->active=false;
+        else if (s->at==now) {
+            speed=s->speed;
+            steer=s->elapsed/cfg.shove_time;
+        } else if (s->elapsed>=cfg.shove_time) s->active=false;
+        else {
+            float from=1-s->elapsed/cfg.shove_time;
+            s->elapsed=fminf(cfg.shove_time,s->elapsed+dt);
+            s->at=now;
+            float to=1-s->elapsed/cfg.shove_time;
+            float distance=cfg.shove*(g.point.heavy ? 1+cfg.heavy_recoil : 1);
+            if (floor) s->floor=now;
+            speed=s->speed=now-s->floor<=cfg.floor_grace+1e-6 ? distance*(from*from*from-to*to*to)/dt : 0;
+            steer=1-to;
+        }
+    }
+    ReleaseSRWLockExclusive(&guard_lock);
+    steer*=steer*steer;
+    out->x*=steer;
+    out->y*=steer;
+    if (speed>0) {
+        out->x+=speed*g.point.push[0];
+        out->y+=speed*g.point.push[1];
+        notice(PARRY_SHOVE);
     }
 }
 
@@ -577,6 +705,7 @@ static void resume_guard(Object dodge, Object actor, double now)
     if (guard.wanted && guard.held && !defending(&guard) && same_player(&guard,actor) && guard.last==now) {
         if (available>0) {
             guard.sustain=guard.braced=guard.plain=raised=true;
+            guard.combo=false;
             guard.hidden=false;
             guard.pressed=guard.last_floor=now;
             guard.broken_at=-DBL_MAX;
@@ -600,7 +729,10 @@ static void resume_guard(Object dodge, Object actor, double now)
     if (raised) {
         notice(SHIELD_HELD);
         trace_event(now,-1,NAN,"guard raised from a hold, available %.1f",available);
-    } else if (empty) trace_event(now,-1,NAN,"hold refused, guard empty");
+    } else if (empty) {
+        rumble(RUMBLE_BREAK);
+        trace_event(now,-1,NAN,"hold refused, guard empty");
+    }
     else if (!pool) notice(SHIELD_UNAVAILABLE);
 }
 
@@ -610,14 +742,19 @@ static void parry_input(Object dodge, Object input, Object actor)
     ULONGLONG wall=GetTickCount64();
     bool held_now=false;
     bool pressed=button_pressed(input,&cfg.key,&held_now);
-    if (button_pressed(input,&cfg.pad,&held_now)) pressed=true;
+    atomic_store_explicit(&pad_gate,on_foot(actor,dodge,input) ? wall+PAD_GATE_MS : 0,memory_order_relaxed);
+    PadPress pad_press=take_pad(wall);
+    held_now|=pad_press.held;
+    pressed|=pad_press.press;
+    if (pad_press.press) notice(pad_press.back ? PAD_BACK : PAD_COMBO);
+    if (pad_press.gap) trace_event(now,-1,NAN,"controller buttons %d ms apart, too far apart for a parry",pad_press.gap);
     /* An unbound side button can be filtered out of the current action
        banks. Read the local player's physical sample as Outfit Wheel does.
        The latch below is shared so a press seen by both still counts once. */
     Object player=get_player(0);
     int slot=ptr(player,0x48)==actor ? input_slot(NULL,integer(player,0x70)) : -1;
     _Alignas(16) BYTE sample[0x1e0]={0};
-    if (slot>=0 && read_buttons(NULL,slot,sample) && (held(sample,&cfg.key) || held(sample,&cfg.pad)))
+    if (slot>=0 && read_buttons(NULL,slot,sample) && held(sample,&cfg.key))
         held_now=pressed=true;
     if (held_now) notice(PARRY_BUTTON);
     AcquireSRWLockExclusive(&guard_lock);
@@ -662,11 +799,16 @@ static void parry_input(Object dodge, Object input, Object actor)
     bool armed=defending(&guard);
     bool entering=guard.sustain && !guard.braced && (hit || guard_expired(age));
     bool resume=!attempt && !armed && guard.wanted;
+    /* A reward can meet a busy entity. Give it a second, then drop it. */
+    if (since>1) guard.valor=false;
+    bool reward=guard.valor;
+    double won=guard.success;
+    Id rival=guard.enemy_id;
     double last_floor=guard.last_floor;
     Guard prior;
     if (!attempt && armed) prior=guard;
     double impact=hit ? guard.success-guard.pressed : -DBL_MAX;
-    double pose_end=fmax(impact+cfg.pose_impact,guard.release_age)+cfg.pose_fade;
+    double pose_end=fmax(impact+win_time(),guard.release_age)+cfg.pose_fade;
     double wing_end=fmax(impact+cfg.shield_impact,guard.release_age)+cfg.shield_collapse;
     bool posing=!guard.hidden && ((cfg.parry_pose && age<pose_end) ||
                                   (cfg.shield && age<wing_end));
@@ -676,6 +818,15 @@ static void parry_input(Object dodge, Object input, Object actor)
               (cfg.diagnostics && age>=0 && age<=cfg.window+.4);
     atomic_store_explicit(&live_guard,live,memory_order_relaxed);
     ReleaseSRWLockExclusive(&guard_lock);
+    if (reward) {
+        ValorResult result=award_valor(actor,&rival);
+        if (result!=VALOR_LATER) {
+            AcquireSRWLockExclusive(&guard_lock);
+            if (guard.success==won) guard.valor=false;
+            ReleaseSRWLockExclusive(&guard_lock);
+            notice(result==VALOR_ADDED ? PARRY_VALOR : PARRY_NO_VALOR);
+        }
+    }
     if (lost) trace_event(now,-1,NAN,"guard reset after %llu ms without input samples",(unsigned long long)gap);
     if (released) trace_parry(now,hit || lowering || guard_expired(age) ? "guard released" : "tap released",age,NAN);
     if (missed) trace_parry(now,"window expired without a deflection",age,NAN);
@@ -708,6 +859,7 @@ static void parry_input(Object dodge, Object input, Object actor)
     }
     if (!attempt) {
         if (!armed) return;
+        cut_leaked_attack(&prior,actor,dodge,now);
         if ((cfg.cancel_on_attack || entering || prior.braced) && new_spear_action(&prior,spear(actor))) {
             cancel_for_spear(&prior,actor,now);
             return;
@@ -715,7 +867,7 @@ static void parry_input(Object dodge, Object input, Object actor)
         Object pool=entering ? player_shield(actor) : NULL;
         float available=pool ? number(pool,0x50) : 0;
         bool funded=available>0;
-        bool raised=false;
+        bool raised=false, broken=false;
         AcquireSRWLockExclusive(&guard_lock);
         if (defending(&guard) && same_player(&guard,actor) && guard.last==now) {
             if (floor) guard.last_floor=now;
@@ -726,11 +878,13 @@ static void parry_input(Object dodge, Object input, Object actor)
                     end_guard(age);
                     guard.wanted=false;
                     /* A timed win keeps its own display and lowers as usual. */
-                    if (pool && !hit) show_broken(now);
+                    broken=pool && !hit;
+                    if (broken) show_broken(now);
                 }
             }
         }
         ReleaseSRWLockExclusive(&guard_lock);
+        if (broken) rumble(RUMBLE_BREAK);
         if (raised) {
             notice(SHIELD_HELD);
             trace_event(now,age,NAN,"guard raised, available %.1f",available);
@@ -747,12 +901,12 @@ static void parry_input(Object dodge, Object input, Object actor)
     Object entry=ptr(melee,0x250);
     int clip_tag=-1;
     double attack=melee ? timestamp(melee,0x1c0) : -DBL_MAX;
-    if (entry && cfg.interrupt && safe_queue(melee) && move_index(melee)>=0 &&
-        tag(ptr(dodge,0x58),integer(entry,8)) && damage_phase(melee)!=INVALID_EVENTS) {
-        clip_tag=integer(entry,8);
-        interrupt_swing(melee,NULL);
+    /* A swing or charge no older than the combination is its own first
+       button. Cut that one even when a parry may not interrupt swings. */
+    bool combo=pad_press.press && pad_press.combo;
+    bool own=combo && isfinite(attack) && now-attack<=cfg.combo_window+.05;
+    if ((cfg.interrupt || own || (combo && !entry)) && cut_spear(melee,ptr(dodge,0x58),combo,&clip_tag))
         notice(PARRY_CANCEL);
-    }
     bool step=!early && cfg.step_distance>0 && (clip_tag>=0 || !entry ||
               !tag(ptr(dodge,0x58),integer(entry,8)));
     AcquireSRWLockExclusive(&guard_lock);
@@ -762,6 +916,7 @@ static void parry_input(Object dodge, Object input, Object actor)
         guard.sustain=cfg.hold_guard && held_now;
         guard.braced=false;
         guard.plain=false;
+        guard.combo=combo;
         guard.deflected=false;
         guard.point=(BlockPoint){0};
         guard.pressed=guard.tried=now;
@@ -975,6 +1130,7 @@ static bool deflect(Object actor, Object enemy, Object strike, Object contact,
         if (result==BLOCK_REPEAT) return true;
         bool stopped=result==BLOCK_PAID;
         *broken=result==BLOCK_BROKEN;
+        if (stopped || *broken) rumble(*broken ? RUMBLE_BREAK : RUMBLE_BLOCK);
         if (stopped || *broken)
             trace_event(now,age,direction,"%s, severity %.1f, cost %.1f, available %.1f",
                         stopped ? "held block" : "guard broken",price.severity,price.cost,price.available);
@@ -1020,17 +1176,22 @@ static bool deflect(Object actor, Object enemy, Object strike, Object contact,
         guard.chain=chain;
         guard.traced=0;
         guard.step.active=false;
+        guard.shove=(GuardStep){.active=cfg.shove>0,.at=-DBL_MAX,.floor=now};
+        guard.valor=cfg.valor>0;
         guard.counter=cfg.counter>1 && cfg.counter_time>0;
         /* If impact beat the first render tick, show the stronger cue
            immediately. Any sparks already running finish normally. */
         if (cfg.burst) guard.cues=CUE_FLASH;
         if (cfg.impact_sound) guard.cues|=CUE_SOUND;
+        if (cfg.hit_stop>0) guard.cues|=CUE_FREEZE;
+        if (cfg.kick>0) guard.cues|=CUE_KICK;
     }
     ReleaseSRWLockExclusive(&guard_lock);
     if (!won) {
         if (duplicate) trace_followup(actor,enemy,chain,now,true,true);
         return duplicate;
     }
+    rumble(RUMBLE_PARRY);
     request_breather(actor);
     pause_attacker(enemy);
     trace_event(now,age,direction,"%s deflected, %s, %s, side %+.2f, lift %+.2f",
@@ -1040,7 +1201,12 @@ static bool deflect(Object actor, Object enemy, Object strike, Object contact,
     notice(machine ? PARRY_MACHINE : PARRY_HUMAN);
     if (stagger && cfg.severity>0) {
         Object base=resource(type,0x18a7420,&machine_type) ? ptr(type,0x20) : type;
-        notice(retaliate(actor,enemy,base,contact) ? PARRY_STAGGER : PARRY_NO_EVENT);
+        float severity=cfg.severity;
+        int part=recoil_part(enemy,base,&severity);
+        notice(part<0 ? PARRY_NO_PART : PARRY_PART);
+        if (part<0) part=response.part(enemy);
+        trace_event(now,age,direction,"stagger sent to part %d, severity %.0f",part,severity);
+        notice(retaliate(actor,enemy,base,contact,part,severity) ? PARRY_STAGGER : PARRY_NO_EVENT);
     } else notice(PARRY_SPARED);
     return true;
 }

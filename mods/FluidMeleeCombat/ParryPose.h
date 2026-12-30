@@ -141,8 +141,9 @@ static void mix_rotation(float *out, const float *a, const float *b, float t)
 
 /* Copy just the relevant channels so both clips can reuse the same
    decoder scratch space. A missing channel never pulls a limb to zero. */
-static bool guard_channels(GuardPose *out, Object buffer)
+static bool guard_channels(void *into, Object buffer)
 {
+    GuardPose *out=into;
     Object rotations=ptr(ptr(buffer,0x20),8), used=ptr(buffer,0x28);
     if (!rotations || !used || integer(used,0)!=83 || integer(used,4)!=3) return false;
     for (size_t i=0;i<ARRAYSIZE(guard_mask);++i) {
@@ -354,7 +355,8 @@ static void step_pose(Object rows, const GuardStep *step, float age, float relea
     notice(PARRY_FEET);
 }
 
-static bool __attribute__((noinline)) sample_guard(GuardPose *out, Object source, float seconds)
+typedef bool (*ReadPose)(void *out, Object buffer);
+static bool __attribute__((noinline)) decode_pose(void *out, ReadPose read, Object source, float seconds)
 {
     Object clip=ptr(source,0x10);
     if (!clip || !(seconds>=0 && seconds<number(clip,0x18))) return false;
@@ -366,10 +368,10 @@ static bool __attribute__((noinline)) sample_guard(GuardPose *out, Object source
     Object buffer=make_buffer(&storage,&format,83);
     if (buffer!=scratch || integer(buffer,8)!=83 || !ptr(buffer,0x20)) return false;
     sample_pose(clip,seconds,NULL,ptr(source,0x18),buffer,NULL);
-    return guard_channels(out,buffer);
+    return read(out,buffer);
 }
 
-static bool sample_clip(GuardPose *out, Object network, PoseClip which, double time)
+static bool sample_pose_clip(void *out, ReadPose read, Object network, PoseClip which, double time)
 {
     Object source=pose_source(network,which);
     if (!source) return false;
@@ -382,9 +384,14 @@ static bool sample_clip(GuardPose *out, Object network, PoseClip which, double t
         time=fmod(time,duration);
     float at=(float)time;
     if (at>=duration) at=nextafterf(duration,0);
-    if (sample_guard(out,source,at)) return true;
+    if (decode_pose(out,read,source,at)) return true;
     missing_source(which,"decoded transforms");
     return false;
+}
+
+static bool sample_clip(GuardPose *out, Object network, PoseClip which, double time)
+{
+    return sample_pose_clip(out,guard_channels,network,which,time);
 }
 
 /* The short sections used for Classic and the front of the block
@@ -446,23 +453,27 @@ static bool shield_motion_pose(GuardPose *out, GuardClips *clips, Object network
     return true;
 }
 
+#include "ParryReaction.h"
+#include "ParryThrow.h"
+
 /* The parry layer can change its mind between two frames. A fresh press
    restarts the raise, a second blow restarts the brace, and a roll, a
    spear attack, a hit reaction or a break removes it. Keep each joint's
    last offset from the game's own pose, then ease from there into the
    new result. The game's animation still plays underneath throughout.
-   Rotations and identities only. Inputs and protection never wait. */
-static const BYTE carried[]={5,6,7,8,9,10,11,38,39,40,41,71,72,73,76,77,78};
+   The hips also keep the ground they gave, so the boots stay down.
+   Offsets and identities only. Inputs and protection never wait. */
+typedef struct { float turn[ARRAYSIZE(carried)][4], hips[3]; } PoseOffset;
 typedef struct {
     uintptr_t actor, world;
     double pressed, struck;
-    bool shown, planting;
+    bool shown, planting, thrown;
 } PoseKey;
 static struct {
     PoseKey key;
     double at, start;
     float span, impact;
-    float last[ARRAYSIZE(carried)][4], from[ARRAYSIZE(carried)][4];
+    PoseOffset last, from;
 } carry;
 static SRWLOCK carry_lock=SRWLOCK_INIT;
 static _Atomic bool carrying;
@@ -470,14 +481,20 @@ static _Atomic bool carrying;
 /* The game's own spear to dodge transition also takes 100 ms. */
 static const float yield_time=.10f;
 
-static bool pose_offset(float q[][4])
+static bool pose_offset(const PoseOffset *offset)
 {
     for (unsigned i=0;i<ARRAYSIZE(carried);++i)
-        if (fabsf(q[i][3])<.99995f) return true; /* over about one degree */
-    return false;
+        if (fabsf(offset->turn[i][3])<.99995f) return true; /* over about one degree */
+    return dot3(offset->hips,offset->hips)>1e-6f; /* a millimetre */
 }
 
-static void ease_pose(Object rows, float base[][4], const PoseKey *key, float impact, double now)
+static void read_carried(Object rows, PoseOffset *out)
+{
+    for (unsigned i=0;i<ARRAYSIZE(carried);++i) memcpy(out->turn[i],rows+carried[i]*0x30,16);
+    memcpy(out->hips,rows+HIPS*0x30+0x10,12);
+}
+
+static void ease_pose(Object rows, const PoseOffset *base, const PoseKey *key, float impact, double now)
 {
     bool recent=carry.key.actor==key->actor && carry.key.world==key->world &&
                 now>=carry.at && now-carry.at<=.1;
@@ -488,11 +505,12 @@ static void ease_pose(Object rows, float base[][4], const PoseKey *key, float im
         float span=0;
         double start=carry.at;
         if (key->pressed!=carry.key.pressed) { span=cfg.pose_rise; start=key->pressed; }
-        else if (key->shown!=carry.key.shown || key->planting!=carry.key.planting) span=yield_time;
+        else if (key->shown!=carry.key.shown || key->planting!=carry.key.planting ||
+                 (carry.key.thrown && !key->thrown)) span=yield_time;
         else if (key->struck!=carry.key.struck && carry.impact>0) { span=cfg.pose_blend; start=key->struck; }
         /* Nothing to ease from on a first raise. Leave its timing alone. */
-        if (span && pose_offset(carry.last)) {
-            memcpy(carry.from,carry.last,sizeof carry.from);
+        if (span && pose_offset(&carry.last)) {
+            carry.from=carry.last;
             carry.start=start;
             carry.span=span;
         }
@@ -503,32 +521,43 @@ static void ease_pose(Object rows, float base[][4], const PoseKey *key, float im
         Object row=rows+carried[i]*0x30;
         float q[4];
         memcpy(q,row,sizeof q);
-        if (!unit_rotation(base[i]) || !unit_rotation(q)) {
+        const float *under=base->turn[i];
+        if (!unit_rotation(under) || !unit_rotation(q)) {
             static const float none[4]={0,0,0,1};
-            memcpy(carry.last[i],none,sizeof none);
+            memcpy(carry.last.turn[i],none,sizeof none);
             continue;
         }
         if (t<1) {
             float prior[4];
-            compose_rotation(prior,base[i],carry.from[i]);
+            compose_rotation(prior,under,carry.from.turn[i]);
             mix_rotation(q,prior,q,t);
             memcpy(row,q,sizeof q);
         }
-        float inverse[]={-base[i][0],-base[i][1],-base[i][2],base[i][3]};
-        compose_rotation(carry.last[i],inverse,q);
+        local_rotation(carry.last.turn[i],under,q);
     }
+    float hips[3];
+    memcpy(hips,rows+HIPS*0x30+0x10,sizeof hips);
+    for (int i=0;i<3;++i) {
+        float moved=hips[i]-base->hips[i];
+        if (!isfinite(moved)) moved=0;
+        else if (t<1) moved=carry.from.hips[i]*(1-t)+moved*t;
+        hips[i]=base->hips[i]+moved;
+        carry.last.hips[i]=moved;
+    }
+    if (t<1) memcpy(rows+HIPS*0x30+0x10,hips,sizeof hips);
     carry.key=*key;
     carry.at=now;
     carry.impact=impact;
-    atomic_store_explicit(&carrying,carry.span || pose_offset(carry.last),memory_order_relaxed);
+    atomic_store_explicit(&carrying,carry.span || pose_offset(&carry.last),memory_order_relaxed);
 }
 
 /* Returns true once the guard owns this frame's selected joints. */
-static bool pose_guard(const Guard *state, Object manager, Object actor, Object pose, double now, float *braced)
+static bool pose_guard(const Guard *state, Object manager, Object actor, Object pose, double now,
+                       float *braced, bool *thrown)
 {
     Guard g=*state;
     if (!(now>=g.pressed)) return false;
-    GuardView view=guard_view(&g,now,cfg.pose_impact);
+    GuardView view=guard_view(&g,now,cfg.pose_impact,win_time());
     if (g.hidden || !(view.age>=0 && view.age<view.hold+cfg.pose_fade)) return false;
     bool hit=view.impact;
     float age=(float)fmin(view.age,view.hold);
@@ -574,6 +603,39 @@ static bool pose_guard(const Guard *state, Object manager, Object actor, Object 
     }
     *braced=impact;
     step_pose(rows,&g.step,(float)(now-g.pressed),release);
+    /* A timed win plays the game's own shield stagger from head to foot.
+       The layered reaction below adds to it for a heavy blow or a setting
+       over 100 percent. It also covers held blocks and a missing clip. */
+    float share=hit ? throw_share(&g,view.since,cfg.pose_blend) : 0, turn=0;
+    BodyPose body;
+    if (share>0 && sample_pose_clip(&body,body_channels,network,FRONT_BLOCK,throw_clip(view.since))) {
+        /* Let the blow land first, then swing round to it. */
+        turn=blow_turn(&g,view.since)*smooth_weight((float)view.since/.1f);
+        float amount=fminf(1,cfg.reaction)*fminf(1,cfg.pose_weight/.9f);
+        *thrown=throw_body(rows,&body,turn,share*amount,
+                           throw_share(&g,view.since,1.7f*cfg.pose_blend)*amount,&turn);
+        if (*thrown) notice(PARRY_THROWN);
+    }
+    if (share>0 || !hit) atomic_store_explicit(&throw_ready,hit ? *thrown : pose_source(network,FRONT_BLOCK)!=NULL,
+                                               memory_order_relaxed);
+    atomic_store_explicit(&posed_turn,*thrown ? turn : 0,memory_order_relaxed);
+    float power=cfg.reaction*(g.point.heavy ? 1+cfg.heavy_recoil : 1);
+    if (*thrown) power-=1;
+    if (hit && power>0) {
+        const float *push=g.point.push;
+        bool known=push[0] || push[1];
+        float left=(1-view.settle)*(1-release);
+        BlowReaction r={.push={known ? push[0] : 0,known ? push[1] : -1},
+                    .way=throw_side(&g.point),.lift=cfg.direction*g.point.lift};
+        answer_blow(view.since,view.ordinary,&r.absorb,&r.sweep);
+        r.strength=cfg.pose_weight*power*left;
+        r.arm=*thrown ? 0 : cfg.arm_drive*fminf(1,cfg.reaction)*left;
+        /* Only a standing pair of boots has one to dig in. */
+        float dug=g.step.planting && !*thrown ? fmaxf(r.absorb,r.sweep) : 0;
+        r.stance=.13f*r.strength*dug;
+        r.hop=.16f*cfg.footwork*dug*left*(1-left);
+        if (react_body(rows,&r)) notice(PARRY_REACTION);
+    }
     if (raised) {
         notice(pose_sources[clips.first].applied);
         if (clips.second!=clips.first) notice(pose_sources[clips.second].applied);
@@ -598,12 +660,14 @@ static void show_parry(Object manager, Object actor, Object pose)
         return;
     }
     Object rows=joint_rows(pose);
-    float base[ARRAYSIZE(carried)][4], impact=0;
-    if (rows) for (unsigned i=0;i<ARRAYSIZE(carried);++i) memcpy(base[i],rows+carried[i]*0x30,sizeof base[i]);
-    bool shown=live && pose_guard(&g,manager,actor,pose,now,&impact);
+    PoseOffset base;
+    float impact=0;
+    bool thrown=false;
+    if (rows) read_carried(rows,&base);
+    bool shown=live && pose_guard(&g,manager,actor,pose,now,&impact,&thrown);
     if (!rows || !TryAcquireSRWLockExclusive(&carry_lock)) return;
     PoseKey key={.actor=g.actor,.world=g.world,.pressed=g.pressed,.struck=fmax(g.block_at,g.success),
-                 .shown=shown,.planting=shown && g.step.planting};
-    ease_pose(rows,base,&key,impact,now);
+                 .shown=shown,.planting=shown && g.step.planting,.thrown=thrown};
+    ease_pose(rows,&base,&key,impact,now);
     ReleaseSRWLockExclusive(&carry_lock);
 }

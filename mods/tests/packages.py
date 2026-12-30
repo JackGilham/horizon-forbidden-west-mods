@@ -93,7 +93,11 @@ def verify(archive_path):
                 assert ini["Combat"]["Preset"] == "Fluid"
                 if version_tuple >= (0, 6, 0):
                     assert ini["Keyboard"]["Parry"] == ("CapsLock" if version_tuple >= (0, 8, 0) else "Mouse4")
-                    assert ini["Controller"]["Parry"] == "Unbound"
+                    assert ini["Controller"]["Parry"] == ("Auto" if version_tuple >= (0, 18, 0) else "Unbound")
+                    if version_tuple >= (0, 18, 0):
+                        assert ini["Controller"].getint("ComboWindowMs") == 80
+                        assert ini["Controller"].getboolean("Rumble")
+                        assert ini["Controller"].getint("RumblePercent") == 100
                     arc = 180 if version_tuple >= (0, 10, 0) else 120
                     window, cooldown = (220, 1000) if version_tuple >= (0, 12, 2) else (200, 600)
                     follow = 100
@@ -183,7 +187,7 @@ def verify(archive_path):
                     rise, fade = (110, 180) if version_tuple >= (0, 9, 0) else (80, 120)
                     if (0, 11, 0) <= version_tuple < (0, 12, 0):
                         rise = 85
-                    for key, expected in (("RaiseMs", rise), ("DeflectMs", 230), ("LowerMs", fade),
+                    for key, expected in (("RaiseMs", rise), ("DeflectMs", 300 if version_tuple >= (0, 19, 0) else 230), ("LowerMs", fade),
                                           ("AnimationPercent", 90)):
                         assert ini["Parry"].getint(key) == expected
                 if version_tuple >= (0, 8, 0):
@@ -194,7 +198,8 @@ def verify(archive_path):
                     assert ini["Dodge"].getint("SlamDelayMs") == 0
                     assert ini["Parry"].getboolean("ShieldwingModel")
                     assert ini["Parry"].getfloat("ShieldWidthMetres") == 2.24
-                    assert ini["Parry"].getint("ShieldImpactMs") == (190 if version_tuple >= (0, 11, 0) else 120)
+                    assert ini["Parry"].getint("ShieldImpactMs") == (
+                        450 if version_tuple >= (0, 20, 0) else 300 if version_tuple >= (0, 19, 0) else 190 if version_tuple >= (0, 11, 0) else 120)
                     assert ini["Parry"].getint("ShieldCollapseMs") == (100 if version_tuple >= (0, 12, 0) else 50)
                     assert ini["Parry"].getint("ImpactLifetimeMs") == 1000
                 if version_tuple >= (0, 11, 0):
@@ -206,6 +211,14 @@ def verify(archive_path):
                 if version_tuple >= (0, 12, 0):
                     assert ini["Parry"].getint("FootworkPercent") == 100
                     assert ini["Parry"].getint("FloorGraceMs") == (70 if version_tuple >= (0, 12, 1) else 0)
+                if version_tuple >= (0, 19, 0):
+                    push = (1.4, 550) if version_tuple >= (0, 20, 0) else (.35, 280)
+                    for key, expected in (("ReactionPercent", 100), ("PushbackMetres", push[0]), ("PushbackMs", push[1])):
+                        assert ini["Parry"].getfloat(key) == expected
+                if version_tuple >= (0, 20, 0):
+                    for key, expected in (("ReactionMs", 650), ("HitStopMs", 140), ("CameraKickPercent", 100), ("ValorPoints", 8)):
+                        assert ini["Parry"].getfloat(key) == expected
+                    assert ini["Parry"]["ValorText"] == "Parry"
                 assert dict(ini["Features"]) == dict.fromkeys(features, "Auto")
                 assert ini["Combat"].getboolean("Diagnostics")
                 assert ini["Dodge"].getint("Reserve") == 150

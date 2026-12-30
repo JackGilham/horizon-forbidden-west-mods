@@ -39,7 +39,7 @@ RELEASES = {"UntimedHuntingGrounds": "1.0.0", "RecoverDetachedMachineParts": "1.
             "OutfitWheel": "1.2.2", "SecondWeaponWheel": "1.1.3",
             "GhostProgression": "1.0.1", "BetterCrafting": "1.0.2"}
 PLAYTEST_VERSIONS = {"CliffRoutePrototype": "0.2.2",
-                     "FluidMeleeCombat": "0.17.1",
+                     "FluidMeleeCombat": "0.20.0",
                      "ValorSurgeSwitcher": "0.5.2",
                      "PurgewaterSnapmaw": "0.2.7", "ShieldwingGlide": "1.3.0",
                      "FasterMounts": "0.1.0"}

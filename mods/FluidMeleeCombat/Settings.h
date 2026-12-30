@@ -1,6 +1,7 @@
 #pragma once
 #include "../FloatSetting.h"
 #include "../WheelBinding.h"
+#include "PadBinding.h"
 #include <stdbool.h>
 
 typedef enum { MOTION_BLAST, MOTION_IDLE, MOTION_ORB, MOTION_CLASSIC } ShieldMotion;
@@ -30,8 +31,12 @@ typedef struct {
     float shield_width, shield_impact, shield_collapse, burst_time, slam_delay;
     float pose_rise, pose_fade, pose_impact, pose_blend, pose_weight;
     float step_distance, step_time, arm_drive, torso_drive, footwork, floor_grace;
+    float reaction, reaction_time, shove, shove_time, hit_stop, kick, valor;
+    char valor_text[64];
     float pulse_scale, recoil, pulse_rise, pulse_fall, flash_offset;
-    Binding key, pad;
+    Binding key;
+    PadBinding pad;
+    float combo_window, rumble;
     float arc, window, cooldown, success_cooldown, follow, counter_time, counter, severity;
     float trace_after, guard_cost_percent;
     bool cancel_on_attack, breather, hold_guard;
@@ -57,6 +62,14 @@ static float tune(const wchar_t *section, const wchar_t *key, float standard, fl
 {
     float value = read_finite_setting(filename, section, key, standard);
     return value >= low && value <= high ? value : standard;
+}
+
+/* The HUD line that goes with the points, in the game's own UTF-8. */
+static void valor_label_setting(char *out, int capacity)
+{
+    wchar_t text[32];
+    if (!read_setting_text(filename,L"Parry",L"ValorText",text,ARRAYSIZE(text)) ||
+        WideCharToMultiByte(CP_UTF8,0,text,-1,out,capacity,NULL,NULL)<=1) memcpy(out,"Parry",6);
 }
 
 static bool configure(Settings *c, const wchar_t *name)
@@ -93,8 +106,10 @@ static bool configure(Settings *c, const wchar_t *name)
     c->parry = option(L"Features", L"Parry", full);
     if (c->parry) {
         c->key = wheel_binding(filename,false,L"Parry","CapsLock");
-        c->pad = wheel_binding(filename,true,L"Parry","Unbound");
-        c->parry = c->key.code[0] >= 0 || c->pad.code[0] >= 0;
+        c->pad = pad_setting(filename,L"Parry");
+        c->parry = c->key.code[0] >= 0 || c->pad.automatic || c->pad.count;
+        c->combo_window = tune(L"Controller",L"ComboWindowMs",80,30,250)/1000;
+        c->rumble = option(L"Controller",L"Rumble",true) ? tune(L"Controller",L"RumblePercent",100,0,100)/100 : 0;
         c->interrupt = option(L"Parry",L"InterruptSwing",true);
         c->parry_pose = c->parry && option(L"Parry",L"Animation",true);
         wchar_t motion[32];
@@ -102,13 +117,21 @@ static bool configure(Settings *c, const wchar_t *name)
             c->motion=shield_motion(motion);
         c->pose_rise = tune(L"Parry",L"RaiseMs",110,30,200)/1000;
         c->pose_fade = tune(L"Parry",L"LowerMs",180,50,300)/1000;
-        c->pose_impact = tune(L"Parry",L"DeflectMs",230,100,400)/1000;
+        c->pose_impact = tune(L"Parry",L"DeflectMs",300,100,400)/1000;
         c->pose_blend = fminf(c->pose_impact,tune(L"Parry",L"BlockBlendMs",45,30,250)/1000);
         c->pose_weight = tune(L"Parry",L"AnimationPercent",90,0,100)/100;
         if (!c->pose_weight) c->parry_pose=false;
         c->step_distance = tune(L"Parry",L"StepMetres",.25f,0,.5f);
         c->step_time = tune(L"Parry",L"StepMs",150,80,250)/1000;
         c->footwork = tune(L"Parry",L"FootworkPercent",100,0,100)/100;
+        c->reaction = tune(L"Parry",L"ReactionPercent",100,0,150)/100;
+        c->reaction_time = tune(L"Parry",L"ReactionMs",650,200,1200)/1000;
+        c->shove = tune(L"Parry",L"PushbackMetres",1.4f,0,3.5f);
+        c->shove_time = tune(L"Parry",L"PushbackMs",550,100,1000)/1000;
+        c->hit_stop = tune(L"Parry",L"HitStopMs",140,0,250)/1000;
+        c->kick = tune(L"Parry",L"CameraKickPercent",100,0,200)/100;
+        c->valor = tune(L"Parry",L"ValorPoints",8,0,50);
+        valor_label_setting(c->valor_text,sizeof c->valor_text);
         c->floor_grace = tune(L"Parry",L"FloorGraceMs",70,0,100)/1000;
         c->arm_drive = tune(L"Parry",L"ArmDrivePercent",95,0,100)/100;
         c->torso_drive = tune(L"Parry",L"TorsoDrivePercent",100,0,150)/100;
@@ -116,7 +139,7 @@ static bool configure(Settings *c, const wchar_t *name)
         c->feedback = option(L"Parry",L"ShieldwingEffect",true);
         c->shield = option(L"Parry",L"ShieldwingModel",true);
         c->shield_width = tune(L"Parry",L"ShieldWidthMetres",2.24f,.5f,3);
-        c->shield_impact = tune(L"Parry",L"ShieldImpactMs",190,0,400)/1000;
+        c->shield_impact = tune(L"Parry",L"ShieldImpactMs",450,0,1000)/1000;
         c->pulse_scale = tune(L"Parry",L"ShieldPulsePercent",12,0,25)/100;
         c->recoil = tune(L"Parry",L"ShieldRecoilMetres",.08f,0,.2f);
         c->pulse_rise = tune(L"Parry",L"ImpactRiseMs",40,15,100)/1000;

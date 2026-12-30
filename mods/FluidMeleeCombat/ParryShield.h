@@ -90,17 +90,40 @@ static void place_flash(const BlockPoint *point, const float centre[3], const Po
     offset[2]=scale*z;
 }
 
-static bool shield_pose(Object actor, Pose *out, Pose *face, float fraction, float pulse,
-                        const Guard *g, const float lean[2])
+/* Turn the frame the wing hangs in to the attacker, with the arm measured in
+   it. The pose reaches the same turn a few frames later. */
+static void face_attacker(Pose *body, float arm[3], float turn)
 {
-    const BlockPoint *point=&g->point;
+    float posed=atomic_load_explicit(&posed_turn,memory_order_relaxed);
+    float c=cosf(posed), s=sinf(posed), x=arm[0];
+    arm[0]=c*x+s*arm[1];
+    arm[1]=c*arm[1]-s*x;
+    c=cosf(turn); s=sinf(turn);
+    for (int i=0;i<3;++i) {
+        float side=body->basis[0][i], front=body->basis[1][i];
+        body->basis[0][i]=c*side+s*front;
+        body->basis[1][i]=c*front-s*side;
+    }
+}
+
+static bool shield_pose(Object actor, Pose *out, Pose *face, float fraction, float pulse,
+                        const Guard *g, const float lean[2], float turn)
+{
+    BlockPoint seen=g->point;
+    const BlockPoint *point=&seen;
     CRITICAL_SECTION *access=(void *)(actor+0x298);
     if (!TryEnterCriticalSection(access)) return false;
     Pose body;
     memcpy(&body,actor+0xd8,sizeof body);
-    float arm[3];
+    float arm[3]={0};
     bool tracked=arm_position(actor,arm);
     LeaveCriticalSection(access);
+    if (turn) {
+        face_attacker(&body,arm,turn);
+        /* The contact was measured against her old facing. */
+        if (fabsf(turn)>.2f) seen.measured=false;
+        seen.side*=cosf(turn);
+    }
     float centre[3]={-cfg.spark_left,cfg.spark_offset,cfg.spark_height};
     if (tracked) {
         /* Follow the wrist through the raise. Keep the curved plane in
@@ -138,7 +161,7 @@ static bool shield_pose(Object actor, Pose *out, Pose *face, float fraction, flo
 
 static bool update_shield(const Guard *g, Object actor, Object world, Object scene, double now, Pose *face)
 {
-    GuardView view=guard_view(g,now,cfg.shield_impact);
+    GuardView view=guard_view(g,now,cfg.shield_impact,cfg.shield_impact);
     bool hit=view.impact;
     double age=view.age, hold=view.hold;
     /* Only an existing shield can retract. A late asset or a new press
@@ -180,11 +203,20 @@ static bool update_shield(const Guard *g, Object actor, Object world, Object sce
     /* A paid block gives inward. A timed deflection flares outward. */
     float sway[3]={0,0,view.ordinary ? -pulse : pulse};
     lean_towards(&g->point,aim,sway);
+    if (hit && cfg.reaction>0) {
+        /* Swing the face out with the arm that carries it. */
+        float absorb, sweep;
+        answer_blow(view.since,view.ordinary,&absorb,&sweep);
+        sweep*=fminf(1,cfg.reaction)*(1-view.settle);
+        sway[0]+=sweep*(throw_side(&g->point)-sway[0]);
+    }
+    float turn=wing_turn(g,now);
+    sway[0]*=cosf(turn);
     /* Ease out of the previous motion over the time the arm takes to
        brace. The new blow keeps its own rise, so it lands just as fast. */
     float left=shield.instance ? 1-smooth_weight((float)(now-shield.eased_at)/cfg.pose_blend) : 0;
     for (unsigned i=0;i<ARRAYSIZE(sway);++i) sway[i]=signed_unit(sway[i]+left*shield.sway_from[i]);
-    if (!shield_pose(actor,&at,face,fraction,sway[2],g,sway)) return false;
+    if (!shield_pose(actor,&at,face,fraction,sway[2],g,sway,turn)) return false;
     if (shield.instance) {
         effects.move(shield.instance,&at);
         shield.face=*face;

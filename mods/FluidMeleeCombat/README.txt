@@ -1,4 +1,4 @@
-Fluid Melee Combat 0.17.1 | Playtest
+Fluid Melee Combat 0.20.0 | Playtest
 Horizon Forbidden West Complete Edition for Windows | Steam 1.5.80.0
 
 Install Horizon Forbidden West Native Loader, then import this ZIP into Vortex,
@@ -11,9 +11,12 @@ Replace the previous version and use the included INI for the new defaults.
 Tap Caps Lock just before impact to parry. Hold it early to guard, then
 release to lower the shield. Both work from any angle. Try a single
 Burrower first. Watch and listen for three different outcomes.
+On a controller press RB and RT together, or use a back button. See Controller.
 
-Parry       The wing flares outward with a blue flash and electrical sound.
-            You earn a spear counter and spend no shield stamina.
+Parry       The game freezes for an instant, the camera kicks and the wing
+            flares outward with a blue flash and electrical sound. Aloy turns
+            to the attacker and is thrown back about a metre and a half.
+            You earn valor and a spear counter and spend no shield stamina.
 Block       The wing compresses with a shield impact and returns to guard.
             The hit spends shield stamina.
 Break       The wing drops immediately with a separate effect and sound.
@@ -22,6 +25,36 @@ Break       The wing drops immediately with a separate effect and sound.
 
 If you hold the button, the guard comes up as soon as it can. Holding through
 a cooldown, a roll or a stagger now works without another press.
+
+Controller
+
+Tap to parry and hold to guard, the same as Caps Lock. Parry=Auto under
+[Controller] picks the button:
+
+Back button   Used when a button is assigned to the game's Walk action in
+              Steam. The game leaves Walk unused on controllers, so nothing
+              is lost. In Steam open the controller layout for Horizon, pick
+              your back button (L4, R4 or a paddle) and choose Walk from the
+              game's own actions. You can do this while playing.
+RB+RT         Used when nothing is assigned to Walk. Press the right bumper
+              and right trigger together, within 80 ms of each other.
+
+Some pads do not send their extra buttons to the PC, so Steam never sees a
+press. Many of those can copy other buttons onto the extra one. Set yours to
+press RB and RT together and it becomes a parry button with no Steam setup.
+
+To choose your own, set Parry to one button or join two or three with +, such
+as LB+RB or RightStick. The INI lists the names. Unbound turns it off. RB+RT
+follows a layout you have changed in Steam. On other pads the names mean the
+physical buttons.
+
+RB and RT keep their normal attacks when pressed separately, while aiming, in
+the weapon wheel, in menus and when Aloy is not on foot. If the first button
+starts an attack just before the second lands, the parry cuts it.
+
+The pad pulses sharply on a parry, softly on a block and heavily when the
+guard breaks. This follows the game's vibration setting. Set Rumble=Off or
+lower RumblePercent to change it.
 
 Start with Fluid. Tap dodge for the usual roll or hold for extra distance.
 Try one sideways dodge mid-swing or about a quarter of a second after landing
@@ -225,8 +258,8 @@ reaction returns the same way. After a break, an empty reserve or a spear
 attack from guard, release the button and press again.
 
 The shield settles to 80 percent width after the timed window.
-Only a timed parry earns the electrical flash, enemy reaction, brief
-impact pause and counter bonus. A block preserves any unspent counter
+Only a timed parry earns the electrical flash, freeze, camera kick, valor,
+enemy reaction and counter bonus. A block preserves any unspent counter
 on its original target. AIBreather asks the game's AI to ease pressure
 on a timed win. The game decides when the request can take effect and
 when to end it. Other enemies can still attack.
@@ -310,7 +343,7 @@ can be set to zero. A missing clip can use the Classic raise or bracing
 as a fallback. These changes leave the guard and stamina rules alone.
 
 RaiseMs (110) eases into the guard. A hit starts a 45 ms transition
-to the block (BlockBlendMs) within the 230 ms deflection (DeflectMs).
+to the block (BlockBlendMs) within the 300 ms deflection (DeflectMs).
 The clips blend before the upper-body mask is applied. LowerMs (180)
 eases the arm down after a miss or a block. AnimationPercent (90) sets
 the strength. These visual settings leave the parry window unchanged.
@@ -318,6 +351,35 @@ Animation=Off disables these poses. The animation yields to a new spear
 attack, a roll or a hit reaction, handing the arm back over 100 ms. A second
 press or a second hit continues from the current arm position and wing width.
 The game can still adjust the final pose.
+
+On a timed parry Aloy plays the game's own shield stagger with her whole
+body, from the feet to the head, over ReactionMs (650). She faces the
+attacker as she does it, then turns back. ReactionPercent (100) sets the
+strength from 0 to 150. Below 100 it blends with her normal movement. Above
+100, and against heavyweights, she sinks and leans further. If the animation
+is unavailable she sinks at the knees and throws the shield arm wide instead,
+as in 0.19.0. An ordinary block only braces.
+
+PushbackMetres (1.4) is how far a timed parry drives her, straight away from
+the attacker, over PushbackMs (550). It starts fast and eases out, and uses
+the game's normal movement and collision. Steering fades out on the hit and
+returns as the push ends. Heavyweights push up to 45 percent further. A roll,
+a spear attack or a hit reaction ends it at once. It pauses while she is off
+the ground. Ordinary blocks never push her.
+
+HitStopMs (140) freezes the game almost completely at the moment of contact,
+then eases it back to full speed. This is the game's own slow motion.
+CameraKickPercent (100) sets the camera shake on the same moment.
+
+ValorPoints (8) is the valor you earn for a timed parry. The game shows it
+in its own valor message, labelled Parry. ValorText changes the label. It
+adds nothing while a Valor Surge is active, when the gauge is full or for an
+enemy with no size of its own. Set ValorPoints=0 for no valor or message.
+
+You can roll, attack or move throughout. The motion hands over from wherever
+it has reached. For the 0.19.0 parry set PushbackMetres=0.35, PushbackMs=280,
+HitStopMs=0, CameraKickPercent=0, ValorPoints=0 and ShieldImpactMs=300. The
+new whole-body stagger has no 0.19.0 setting.
 
 On contact the left arm can reach across the chest for a strike on the
 right, open out on the left, or pitch up or down with the hit height.
@@ -331,16 +393,18 @@ On a timed win ImpactPauseMs (45) requests a native animation pause on the attac
 and holds the peak brace and shield recoil. The game clock, Aloy's base
 movement and the parry and counter deadlines continue normally. The
 game may override the attacker's animation timing. HeavyCompressionPercent
-(45) adds recoil, elbow flexion and torso give on a confirmed heavyweight.
+(45) adds recoil, elbow flexion, body reaction and pushback on a confirmed
+heavyweight.
 Unknown sizes keep the standard motion and never receive a stagger request.
 
 ShieldwingModel unfolds the upright wing with the arm over RaiseMs.
 A timed parry brings it to full width immediately. It follows her
-left forearm and turns into the blow. If her arm
+left forearm and turns into the blow. On a timed parry it faces the
+attacker at once, even from behind. If her arm
 pose is unavailable it uses a fixed position relative to her torso.
 ShieldWidthMetres (2.24) controls its width. The full wing can cover an
 attacker. On a tap it retracts over ShieldCollapseMs (100) when the window
-ends or after ShieldImpactMs (190) from a successful hit. Holding keeps
+ends or after ShieldImpactMs (450) from a successful hit. Holding keeps
 the wing visible until release, interruption or guard break. A roll, new attack
 or hit reaction can hide it earlier. The impact hold and retraction are
 visual only. Set ShieldwingModel=Off to compare with the smaller effects.
@@ -349,8 +413,8 @@ On a timed parry, ShieldPulsePercent (12) expands the wing from its centre.
 A held block compresses it at 65 percent of that strength. Both move
 back toward the arm with ShieldRecoilMetres (0.08). Both peak after
 ImpactRiseMs (40), hold for ImpactPauseMs and settle over ImpactSettleMs
-(120) within the existing visual lifetime. This never pushes
-Aloy back or extends the timed window. A follow-up attack can start at once.
+(120) within the existing visual lifetime. This moves only the wing and
+never extends the timed window. A follow-up attack can start at once.
 
 An accepted attempt gives a brief spray of Shieldwing sparks by the raised
 arm. ShieldwingEffect and ShieldwingMs (180) control it. A successful
@@ -391,8 +455,10 @@ and scripted effects keep their own rules. Rolling, being down, staggering,
 climbing, riding and airborne movement prevent a new parry.
 
 Humans and light or medium machines get a zero-damage melee reaction request
-using the game's shield retaliation path and 75 impact severity. The game
-decides whether the enemy can stagger. Heavyweight and unclassified machines
+using the game's shield retaliation path. The mod aims it at a body part that
+has a visible stagger and makes it just strong enough to trigger one.
+StaggerSeverity (75) scales that force. The game still decides whether the
+enemy can stagger. Heavyweight and unclassified machines
 get no such request. A follow-up spear attack can still stagger normally.
 
 Within 1.2 seconds, hit the attacker with the spear for a 50 percent bonus
@@ -406,9 +472,9 @@ no bonus. Bonus damage never changes tear or severity.
 
 To compare with 0.5.0, set Parry=Off under [Features] and restart. To change
 the input, use Parry under [Keyboard] or [Controller]. Try a letter,
-F1 to F12, Space or LAlt, or a pad button such as LB, RB, North, West or
-RightStick. Unbound disables that device. Use a free button since its
-normal game action is still available. All other values are under [Parry].
+F1 to F12, Space or LAlt. Unbound disables that device. Use a free key since
+its normal game action is still available. The Controller section above covers
+pads. All other values are under [Parry].
 
 Parry playtest
 
@@ -427,6 +493,24 @@ Shield animation test
    by a smooth return to guard. Repeat with a timed tap and a counter.
 4. If useful, compare ShieldMotion=Classic or ShieldMotion=Idle. Save the
    log before restarting. Idle and Orb take about 16 seconds to repeat.
+
+Parry reaction test
+
+Use the INI from this version. An older one keeps its weaker values.
+
+1. Parry a Burrower bite from the front without touching the stick. Look
+   for a short freeze, a camera kick and Aloy thrown back a metre and a half
+   in a full stagger. The Burrower should flinch.
+2. Look for a Parry valor message, like the one for a hit, and a small rise
+   in the gauge.
+   Try a human too. End any Valor Surge first.
+3. Parry from her left, right and behind. She should turn to the attacker
+   and be driven away from it. Repeat while walking and sprinting.
+4. Parry, then roll or attack at once. Neither should feel delayed. Watch
+   for a jump as the new move takes over.
+5. Parry on a slope, against a wall and near a ledge.
+6. If it is too strong or too soft, change HitStopMs and PushbackMetres
+   first, then CameraKickPercent. Restart after each change.
 
 Guard and parry test
 
@@ -564,7 +648,7 @@ type. Passed means the game received the row. The log cannot confirm
 actual health loss or the cause of a knockdown. This samples rows that
 reach the melee hook only. Set TraceAfterMs=0 to disable this extra logging.
 Separate lines report forward velocity requested, leg motion, a tolerated
-gap in floor contact, arm drive, wing tracking,
+gap in floor contact, arm drive, body reaction, pushback, wing tracking,
 impact pulse and the flash at the shield. Actual travel can be limited by
 the game. If a guard closes early, check for loss of floor contact, a hit
 reaction, a roll or an input mode change. For the slam,

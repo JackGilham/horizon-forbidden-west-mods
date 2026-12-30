@@ -33,7 +33,7 @@ static void test_sample(Object animation, float t, Object rig, Object map, Objec
     while (id<POSE_COUNT && animation!=pose_clips[id]) ++id;
     assert(id<POSE_COUNT && !rig && !scratch && map==pose_map);
     assert(t>=0 && t<fixture_clips[id].duration);
-    if (id==FRONT_BLOCK) assert(t>=.099f && t<=.241f);
+    if (id==FRONT_BLOCK && !cfg.reaction) assert(t>=.099f && t<=.241f);
     if (id==BEAM_RAISE && cfg.motion==MOTION_CLASSIC) assert(t>=.019f && t<=.261f);
     ++sampled[id];
     sample_at[id]=t;
@@ -424,9 +424,9 @@ static void continuity_tests(Object rows, const BYTE *original, Object pose)
         press_at(400+n/60.,true);
         if (n==8) assert(contact_at(400+n/60.,foe,actor,robot)==-1);
         memcpy(rows,original,4096); show_parry(manager,actor,pose); memcpy(eased,rows,4096);
-        float impact=0;
+        float impact=0; bool thrown=false;
         memcpy(rows,original,4096);
-        assert(pose_guard(&guard,manager,actor,pose,400+n/60.,&impact) && !memcmp(rows,eased,4096));
+        assert(pose_guard(&guard,manager,actor,pose,400+n/60.,&impact,&thrown) && !memcmp(rows,eased,4096));
     }
     /* Another actor, world or a long gap never inherits an old pose. */
     press_at(400.4,true); show_parry(manager,actor,pose); assert(carrying);
@@ -440,8 +440,12 @@ static void continuity_tests(Object rows, const BYTE *original, Object pose)
     puts("Quick re-press, second blow, roll, spear, stagger, walking and resumed guard stay continuous at 30/60/120 Hz.");
 }
 
+static void reaction_tests(Object rows, Object pose);
+
 static void pose_tests(void)
 {
+    Settings shipped=cfg;
+    guard_only();
     BYTE pose[0x48]={0}, skeleton[0x40]={0}, layout[0x20]={0}, stack[0x50]={0};
     BYTE joints[82*32]={0}, body[2*4096]={0}, active_set[0x20]={0};
     BYTE nodes[POSE_COUNT][0xa0]={0}, handles[POSE_COUNT][0x1e0]={0}, sources[POSE_COUNT][0xa0]={0};
@@ -503,11 +507,11 @@ static void pose_tests(void)
     BYTE original[4096]; memcpy(original,rows,4096);
     GuardPose raise, block;
     invalid_arm=true;
-    assert(!sample_guard(&raise,sources[0],.1f) && !memcmp(rows,original,4096));
+    assert(!decode_pose(&raise,guard_channels,sources[0],.1f) && !memcmp(rows,original,4096));
     invalid_arm=false; missing_arm=true;
-    assert(!sample_guard(&block,sources[1],.1f) && !memcmp(rows,original,4096));
+    assert(!decode_pose(&block,guard_channels,sources[1],.1f) && !memcmp(rows,original,4096));
     missing_arm=false;
-    assert(sample_guard(&raise,sources[0],.1f) && sample_guard(&block,sources[1],.1f));
+    assert(decode_pose(&raise,guard_channels,sources[0],.1f) && decode_pose(&block,guard_channels,sources[1],.1f));
     arm_tests(rows,original,&raise,&block);
     ShieldMotion selected=cfg.motion;
     cfg.motion=MOTION_CLASSIC;
@@ -598,6 +602,8 @@ static void pose_tests(void)
     cfg.motion=selected;
     motion_tests(rows,original,pose,sources);
     continuity_tests(rows,original,pose);
+    cfg=shipped;
+    reaction_tests(rows,pose);
     for (int i=0;i<POSE_COUNT;++i) putp(list,fixture_clips[i].node*8,NULL);
     putp(net,0xb8,NULL);
     puts("Left shoulder direction, elbow flex, torso lean, early brace, native fallback and roll/spear priority passed.");

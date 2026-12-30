@@ -170,7 +170,8 @@ static void presets(void)
     assert(cfg.ramp==.06f && cfg.taper==.42f && cfg.pulse==.16f && cfg.travel==.5f);
     assert(cfg.catchup==.75f && cfg.catchup_speed==6 && cfg.ease==.1f);
     assert(cfg.playback==1.15f && cfg.direct_roll);
-    assert(cfg.parry && cfg.key.code[0]==130 && cfg.pad.code[0]==-1 && cfg.interrupt);
+    assert(cfg.parry && cfg.key.code[0]==130 && cfg.pad.automatic && cfg.interrupt);
+    assert(cfg.combo_window==.08f && cfg.rumble==1);
     assert(cfg.window==.35f && cfg.cooldown==1 && cfg.arc==360 && cfg.facing==-1 && cfg.follow==.35f);
     assert(cfg.guard_cost_percent==30);
     assert(cfg.breather && cfg.hold_guard);
@@ -180,8 +181,10 @@ static void presets(void)
     assert(cfg.cancel_on_attack && cfg.success_cooldown==.3f && cfg.trace_after==.6f);
     assert(cfg.hit_pause==.045f && cfg.direction==1 && fabs(cfg.tilt-.31415927f)<1e-6);
     assert(cfg.flash_spread==1 && cfg.heavy_recoil==.45f);
-    assert(cfg.shield && cfg.shield_width==2.24f && cfg.shield_impact==.19f && cfg.burst_time==1);
+    assert(cfg.shield && cfg.shield_width==2.24f && cfg.shield_impact==.45f && cfg.burst_time==1);
     assert(cfg.step_distance==.25f && cfg.step_time==.15f && cfg.arm_drive==.95f && cfg.torso_drive==1);
+    assert(cfg.reaction==1 && cfg.reaction_time==.65f && cfg.shove==1.4f && cfg.shove_time==.55f &&
+           cfg.hit_stop==.14f && cfg.kick==1 && cfg.valor==8 && !strcmp(cfg.valor_text,"Parry") && cfg.pose_impact==.3f);
     assert(cfg.pulse_scale==.12f && cfg.recoil==.08f && cfg.pulse_rise==.04f &&
            cfg.pulse_fall==.12f && cfg.flash_offset==.1f);
     assert(cfg.slam && cfg.slam_delay==0);
@@ -813,6 +816,8 @@ static void animations(void)
 #include "fluid_parry.h"
 #include "fluid_movement.h"
 #include "fluid_pose.h"
+#include "fluid_impact.h"
+#include "fluid_reaction.h"
 
 /* Check our signatures and MinHook's ability to decode the actual entry
    instructions on a private copy. Never call a game function or load a save. */
@@ -841,8 +846,9 @@ static void image_test(const wchar_t *path)
     assert(compatible());
     cfg.extended=false;
     game[0xa6da10]^=1; assert(!compatible());
-    cfg.step_distance=0; assert(compatible());
-    game[0xa6da10]^=1; cfg.step_distance=.25f; cfg.extended=true;
+    cfg.step_distance=0; assert(!compatible());
+    cfg.shove=0; assert(compatible());
+    game[0xa6da10]^=1; cfg.step_distance=.25f; cfg.shove=1.4f; cfg.extended=true;
     game[0x11dd150]^=1; assert(!compatible()); cfg.air_dodge=false; assert(compatible());
     game[0x11dd150]^=1; cfg.air_dodge=true;
     float protection=cfg.protection;
@@ -867,6 +873,32 @@ static void image_test(const wchar_t *path)
     game[0x94b880]^=1; assert(!compatible()); cfg.hit_pause=0; assert(compatible());
     game[0x94b880]^=1; cfg.hit_pause=.045f;
     game[0xf6f366]^=1; assert(!compatible()); game[0xf6f366]^=1;
+    static const unsigned pad_sites[]={0x1c6f30,0x1c6ecb,0x1c6f83,0x1c6fc0,0x1c6fdb,0x8d0d0,0x8d0ec,0x4424a,0x443d8,0x443f4};
+    static const unsigned rumble_sites[]={0x312320,0x312688,0x31269f,0x3126cf,0x3126f9,0x312718,0x142b2c0,0x2d7f40};
+    PadBinding pad_choice=cfg.pad;
+    for (size_t i=0;i<ARRAYSIZE(pad_sites);++i) {
+        game[pad_sites[i]]^=1; assert(!compatible());
+        cfg.pad=(PadBinding){0}; assert(compatible()); cfg.pad=pad_choice; game[pad_sites[i]]^=1;
+    }
+    for (size_t i=0;i<ARRAYSIZE(rumble_sites);++i) {
+        game[rumble_sites[i]]^=1; assert(!compatible());
+        cfg.rumble=0; assert(compatible()); cfg.rumble=1; game[rumble_sites[i]]^=1;
+    }
+    static const unsigned freeze_sites[]={0xd95550,0xd95740,0xd682b0,0x1000415};
+    static const unsigned kick_sites[]={0xaef438,0x301ff0,0x302340,0x3022c0,0x302860};
+    static const unsigned valor_sites[]={0xffdf60,0xffdfc2,0xffe0e2,0x10002f0,0x1000317,0x1001258};
+    static const unsigned recoil_sites[]={0x10a06f8,0x10a0802,0x10a48a0,0x10aa890,0x1eca80,0x10a4a30};
+    static const struct { const unsigned *site; size_t count; float *setting; } impact_sites[]={
+        {freeze_sites,ARRAYSIZE(freeze_sites),&cfg.hit_stop}, {kick_sites,ARRAYSIZE(kick_sites),&cfg.kick},
+        {valor_sites,ARRAYSIZE(valor_sites),&cfg.valor}, {recoil_sites,ARRAYSIZE(recoil_sites),&cfg.severity}
+    };
+    for (size_t i=0;i<ARRAYSIZE(impact_sites);++i) for (size_t j=0;j<impact_sites[i].count;++j) {
+        float chosen=*impact_sites[i].setting;
+        assert(chosen>0);
+        game[impact_sites[i].site[j]]^=1; assert(!compatible());
+        *impact_sites[i].setting=0; assert(compatible());
+        *impact_sites[i].setting=chosen; game[impact_sites[i].site[j]]^=1;
+    }
     game[0x1292630]^=1; assert(!compatible());
     cfg.feedback=cfg.burst=false; assert(compatible());
     game[0x145ca20]^=1; assert(!compatible()); cfg.impact_sound=false; assert(compatible());

@@ -12,6 +12,9 @@ static const Id impact_audio=ID(5499435b2d5b4e07,a0af51fd50fba120);
 /* Group 700 is a dependency of the player. The shield graphs refer to
    these two particle components and the KnightShieldImpact and
    BlockMeleeBroken sounds. Use presentation assets only. */
+/* A one second shake from the player's own group, used by no other system
+   than the camera. It peaks near 100 ms and has no position. */
+static const Id kick_shake=ID(4f03b181988d4969,b9bafe049301033d);
 typedef enum { FX_RAISE, FX_PARRY, FX_BLOCK, FX_BREAK } ShieldCue;
 typedef struct { Object particles, sound; } GuardAssets;
 static const struct {
@@ -26,7 +29,7 @@ static const struct {
 static SRWLOCK effect_lock=SRWLOCK_INIT;
 static _Atomic bool closing;
 static struct {
-    Object wing, impact, sound, mesh;
+    Object wing, impact, sound, mesh, kick;
     GuardAssets guard_hits[ARRAYSIZE(guard_resources)];
     Object *(*model)(Object *,Object,const Pose *);
     void (*move)(Object,const Pose *);
@@ -38,6 +41,10 @@ static struct {
     void (*play)(Object);
     void (*stop)(Object *);
     void (*tick)(Object);
+    int (*new_shake)(Object,BYTE,Object,Object);
+    void (*start_shake)(Object,int);
+    void (*scale_shake)(Object,int,float);
+    void (*free_shake)(Object,int *);
 } effects;
 
 static Object retain(Object obj)
@@ -72,6 +79,35 @@ static void remember_effects(Object *items)
     effects.wing=closing ? NULL : retain(wing);
     ReleaseSRWLockExclusive(&effect_lock);
     if (old) response.release(old);
+}
+
+static void remember_kick(Object *items)
+{
+    Object shake=resource(items[8817],0x188c2a0,&kick_shake) ? items[8817] : NULL;
+    AcquireSRWLockExclusive(&effect_lock);
+    Object old=effects.kick;
+    effects.kick=closing ? NULL : retain(shake);
+    ReleaseSRWLockExclusive(&effect_lock);
+    if (old) response.release(old);
+}
+
+/* The sequence at aef3b0. Start, set the strength, then let go of it. The
+   shake manager keeps its own reference and retires it when it ends. */
+static bool kick_camera(void)
+{
+    if (!ptr(game,0x897a530)) return false;
+    AcquireSRWLockShared(&effect_lock);
+    Object shake=retain(effects.kick);
+    ReleaseSRWLockShared(&effect_lock);
+    if (!shake) return false;
+    int id=effects.new_shake(NULL,0xff,NULL,shake);
+    if (id!=-1) {
+        effects.start_shake(NULL,id);
+        effects.scale_shake(NULL,id,2*cfg.kick);
+        effects.free_shake(NULL,&id);
+    }
+    response.release(shake);
+    return true;
 }
 
 static bool one_shot_sound(Object audio, const Id *id)
@@ -122,7 +158,7 @@ static void remember_impact(Object *items)
    two enclosing load/unload functions. No scene calls on streaming threads. */
 static void forget_assets(const Group *group)
 {
-    Object drop[4+2*ARRAYSIZE(guard_resources)]={0};
+    Object drop[5+2*ARRAYSIZE(guard_resources)]={0};
     AcquireSRWLockExclusive(&effect_lock);
     if (!group || (group->count==25 && group->items[0]==effects.wing)) {
         drop[0]=effects.wing;
@@ -140,15 +176,19 @@ static void forget_assets(const Group *group)
         drop[3]=effects.sound;
         effects.sound=NULL;
     }
+    if (!group || (group->count==23437 && group->items[8817]==effects.kick)) {
+        drop[4]=effects.kick;
+        effects.kick=NULL;
+    }
     if (!group || group->count==138) {
         for (unsigned i=0;i<ARRAYSIZE(guard_resources);++i) {
             GuardAssets *assets=&effects.guard_hits[i];
             if (!group || group->items[guard_resources[i].particles]==assets->particles) {
-                drop[4+2*i]=assets->particles;
+                drop[5+2*i]=assets->particles;
                 assets->particles=NULL;
             }
             if (!group || group->items[guard_resources[i].sound]==assets->sound) {
-                drop[5+2*i]=assets->sound;
+                drop[6+2*i]=assets->sound;
                 assets->sound=NULL;
             }
         }
@@ -160,7 +200,7 @@ static void forget_assets(const Group *group)
 static void on_links(const Group *group, Object a, Object b, BYTE loading)
 {
     if (!loading && group && group->items && group->count<=group->capacity &&
-        (group->count==25 || group->count==138 || group->count==1428)) forget_assets(group);
+        (group->count==25 || group->count==138 || group->count==1428 || group->count==23437)) forget_assets(group);
     effects.links(group,a,b,loading);
 }
 
@@ -212,6 +252,7 @@ static void on_quit(void)
     /* Main-thread application exit at 429e2, before scene, particle and
        streaming teardown. A DLL detach would be too late. */
     closing=true;
+    stop_freezing();
     lower_shield();
     retire(&sparks);
     retire(&burst);
@@ -386,8 +427,13 @@ static void __attribute__((noinline)) on_effect_tick(Object module)
                 if ((g.cues&CUE_BLOCK_SOUND) && sound_parry(cue)) done|=CUE_BLOCK_SOUND;
             }
         }
-        if (g.cues&(CUE_FLASH|CUE_SOUND)) {
-            if (now-g.success>cfg.cue_retry) {
+        if (g.cues&CUE_WIN) {
+            /* Once each. A late freeze or kick would be worse than none. */
+            bool fresh=now-g.success<=cfg.cue_retry;
+            if ((g.cues&CUE_KICK) && fresh) notice(kick_camera() ? PARRY_KICK : PARRY_NO_KICK);
+            if ((g.cues&CUE_FREEZE) && fresh) notice(hit_stop() ? PARRY_FREEZE : PARRY_NO_FREEZE);
+            done|=g.cues&(CUE_KICK|CUE_FREEZE);
+            if (!fresh) {
                 done|=CUE_FLASH|CUE_SOUND;
                 if (g.cues&CUE_FLASH) notice(PARRY_NO_FX);
                 if (g.cues&CUE_SOUND) notice(PARRY_NO_SOUND);
@@ -402,7 +448,7 @@ static void __attribute__((noinline)) on_effect_tick(Object module)
     AcquireSRWLockExclusive(&guard_lock);
     if (same_player(&guard,actor) && guard.pressed==g.pressed) {
         guard.cues&=~(done&CUE_RAISE);
-        if (guard.success==g.success) guard.cues&=~(done&(CUE_FLASH|CUE_SOUND));
+        if (guard.success==g.success) guard.cues&=~(done&CUE_WIN);
         if (guard.block_at==g.block_at && guard.broken_at==g.broken_at)
             guard.cues&=~(done&(CUE_BLOCK|CUE_BLOCK_SOUND));
     }

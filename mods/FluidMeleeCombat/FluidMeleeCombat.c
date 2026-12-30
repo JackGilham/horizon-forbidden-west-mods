@@ -19,6 +19,9 @@ static double game_seconds(void)
 #include "Recovery.h"
 #include "Playback.h"
 #include "Roll.h"
+#include "PadInput.h"
+#include "Rumble.h"
+#include "ParryImpact.h"
 #include "Parry.h"
 #include "ParryPose.h"
 #include "ParryEffects.h"
@@ -52,6 +55,17 @@ static void notice(enum Notice which)
         [SLAM_READY] = "Confirmed the aerial heavy landing and floor contact.",
         [SLAM_CANCEL] = "Interrupted the landed slam on dodge acceptance.",
         [PARRY_STEP] = "Applied forward parry movement through the walking state.",
+        [PARRY_SHOVE] = "Pushed Aloy back from a deflected blow through the walking state.",
+        [PARRY_REACTION] = "Applied the whole-body reaction to a stopped blow.",
+        [PARRY_THROWN] = "Played the native shield stagger (7394) from head to foot on a parry.",
+        [PARRY_FREEZE] = "Froze the game briefly on a parry through its own slow motion.",
+        [PARRY_NO_FREEZE] = "Skipped the parry freeze. Slow motion unavailable.",
+        [PARRY_KICK] = "Kicked the camera with a native shake on a parry.",
+        [PARRY_NO_KICK] = "Skipped the camera kick. Camera shake unavailable.",
+        [PARRY_VALOR] = "Added valor for a parry with the game's own message.",
+        [PARRY_NO_VALOR] = "No valor for a parry. Unknown enemy size, full gauge or unexpected reward data.",
+        [PARRY_PART] = "Aimed the stagger at a body part with its own reaction.",
+        [PARRY_NO_PART] = "No body part with its own stagger found. Used the default part.",
         [PARRY_FEET] = "Blended the left step and trailing foot into a stationary parry.",
         [PARRY_GAP] = "Kept an existing guard through a brief walking floor gap. Stopped added movement.",
         [PARRY_BREATHER] = "Requested the native AI breather on a timed deflection.",
@@ -75,6 +89,10 @@ static void notice(enum Notice which)
         [GUARD_HIT_AUDIO] = "Requested the native KnightShieldImpact sound.",
         [GUARD_BROKEN_AUDIO] = "Requested the native BlockMeleeBroken sound.",
         [GUARD_CUE_FALLBACK] = "Shield impact particles unavailable. Used Shieldwing sparks.",
+        [PAD_BACK] = "Controller parry pressed on the back button, assigned to Walk in Steam.",
+        [PAD_COMBO] = "Controller parry pressed on ordinary buttons. Hid them from the game until released.",
+        [PAD_LEAK] = "Cut the attack started by the first button of a controller combination.",
+        [PAD_RUMBLE] = "Added a parry pulse to the controller's vibration.",
         [PARRY_NO_SPARK] = "The attempt expired before the Shieldwing sparks could start.",
         [PARRY_NO_FX] = "The deflection expired before the blue impact could start.",
         [PARRY_NO_IMPACT_ASSET] = "Skipped the electrical impact resource. Unexpected spear particle data.",
@@ -149,6 +167,34 @@ static bool input_compatible(void)
            MATCH(0x13639c0,"\x48\x89\x5c\x24\x08\x48\x89\x6c\x24\x18\x56\x57");
 }
 
+static bool pad_hooks_needed(void)
+{
+    return cfg.parry && (cfg.pad.automatic || cfg.pad.count);
+}
+
+static bool pad_compatible(void)
+{
+    /* The sample reader, its action table, and the origins it relies on. */
+    if (!MATCH(0x1c6f30,"\x48\x89\x5c\x24\x08\x48\x89\x6c\x24\x10\x48\x89\x74\x24\x18\x48\x89\x7c\x24\x20\x41\x56") ||
+        !MATCH(0x1c6ecb,"\xe8\x60\x00\x00\x00\xb0\x01") ||
+        !MATCH(0x1c6f83,"\x44\x8b\x0d\x66\x03\x7b\x08\x48\x8d\x1d\x3f\x28\x7b\x08") ||
+        !MATCH(0x1c6fc0,"\x48\x8b\x41\x08\xc5\xca\x59\x88\x00\x02\x00\x00\x48\x63\x01\xc5\xfa\x2c\xd1\x88\x54\x30\x20") ||
+        !MATCH(0x1c6fdb,"\x83\xf8\xff\x74\x04\x88\x54\x30\x20") ||
+        !MATCH(0x8d0d0,"\x48\x83\xec\x28\x48\x8b\x01\xff\x90\x30\x02\x00\x00") ||
+        !MATCH(0x8d0ec,"\x8b\x80\x20\x01\x00\x00") ||
+        !MATCH(0x4424a,"\x49\x8b\x06\x49\x3b\x46\x08\x74\x04\x49") ||
+        !MATCH(0x443d8,"\xb8\x98\x01\x00\x00\xeb\x36\xb8\x99\x01\x00\x00\xeb\x2f") ||
+        !MATCH(0x443f4,"\xb8\x58\x02\x00\x00\xeb\x1a\xb8\x59\x02\x00\x00\xeb\x13")) return false;
+    return !cfg.rumble ||
+           (MATCH(0x312320,"\x4d\x85\xc0\x0f\x84\x6d\x04\x00\x00\x48\x8b\xc4\x4c\x89\x40\x18") &&
+            MATCH(0x312688,"\x48\x8b\x46\x38") && MATCH(0x31269f,"\xc5\xaa\x59\x44\xc8\x10") &&
+            MATCH(0x3126cf,"\xc5\xa2\x59\x44\xc8\x14") &&
+            MATCH(0x3126f9,"\x4c\x8d\x45\x6f\x48\x8d\x55\x97\x48\x8d\x4e\x20\xe8\x36\x58\xfc\xff") &&
+            MATCH(0x312718,"\x48\x8b\x02\x4b\x8d\x0c\x40\x39\x7c\xc8\x10\x74\x12\x4b\x8d\x0c\x40\x88\x5c\xc8\x08") &&
+            MATCH(0x142b2c0,"\x48\x8b\x0d\xa9\xf2\x54\x07") &&
+            MATCH(0x2d7f40,"\x48\x89\x5c\x24\x08\x48\x89\x6c\x24\x10\x48\x89\x74\x24\x18\x48\x89\x7c\x24\x20\x41\x56"));
+}
+
 static bool parry_compatible(void)
 {
     if (!MATCH(0xd36450,"\x48\x89\x5c\x24\x08\x48\x89\x6c\x24\x10\x48\x89\x74\x24\x18\x57") ||
@@ -195,6 +241,31 @@ static bool parry_compatible(void)
          !MATCH(0x94b880,"\x48\x89\x5c\x24\x10\x48\x89\x6c\x24\x18\x57\x48\x83\xec\x30") ||
          !MATCH(0xa71670,"\x8b\x42\x10\x89\x81\x90\x03\x00\x00\x8b\x42\x14\x89\x81\x94\x03\x00\x00\xc3")))
         return false;
+    if (cfg.hit_stop>0 &&
+        (!MATCH(0xd95550,"\x48\x8b\xc4\x53\x56\x48\x81\xec\x98\x00\x00\x00\x48\x89\x68\x08\x48\x89\x78\x18") ||
+         !MATCH(0xd95740,"\x48\x89\x5c\x24\x08\x48\x89\x74\x24\x10\x57\x48\x83\xec\x40\xc5\xf8\x29\x74\x24") ||
+         !MATCH(0xd682b0,"\x48\x8b\x8e\x90\x05\x00\x00\x48\x85\xc9\x74\x0d\xc5\xfa\x10\x8e\xf0\x00\x00\x00\xe8\xf7\xd7\x02\x00") ||
+         !MATCH(0x1000415,"\x48\x8b\x05\x34\x2d\x98\x07"))) return false;
+    if (cfg.kick>0 &&
+        (!MATCH(0xaef438,"\x48\x83\x3d\xf0\xb0\xe8\x07\x00\x74\x29\x45\x33\xc0\xb2\xff\xe8\xa4\x2b\x81\xff") ||
+         !MATCH(0x301ff0,"\x40\x53\x55\x56\x57\x48\x83\xec\x28\x48\x8b\x3d\x30\x85\x67\x08") ||
+         !MATCH(0x302340,"\x40\x55\x48\x83\xec\x60\x48\x8b\x2d\xe3\x81\x67\x08") ||
+         !MATCH(0x3022c0,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x30\x48\x8b\x1d\x5f\x82\x67\x08") ||
+         !MATCH(0x302860,"\x40\x57\x48\x81\xec\x00\x01\x00\x00\x48\x8b\x3d\xc0\x7c\x67\x08"))) return false;
+    if (cfg.valor>0 &&
+        (!MATCH(0xffdf60,"\x40\x53\x55\x41\x54\x41\x55\x48\x83\xec\x68\x4c\x8b\x6a\x10\x45\x33\xe4") ||
+         !MATCH(0xffdfc2,"\x4c\x8b\x83\xe0\x00\x00\x00\x4d\x85\xc0") ||
+         !MATCH(0xffe0e2,"\x49\xc1\xe2\x05\x4f\x8b\x54\x02\x10") ||
+         !MATCH(0x10002f0,"\x48\x89\x5c\x24\x18\x48\x89\x74\x24\x20\x55\x57\x41\x56\x48\x8b\xec") ||
+         !MATCH(0x1000317,"\x4c\x8d\x42\x08\x48\x8b\x0d\xde\xa2\x97\x07") ||
+         !MATCH(0x1001258,"\x48\x8d\x05\x89\x60\x93\x00"))) return false;
+    if (cfg.severity>0 &&
+        (!MATCH(0x10a06f8,"\x41\x80\xbd\xd8\x01\x00\x00\x00\x74\x08\x49\x8b\xcd\xe8\x26\x43\x00\x00") ||
+         !MATCH(0x10a4a30,"\x40\x53\x56\x57\x48\x83\xec\x30\x48\x8b\x41\x48\x48\x8b\xd9") ||
+         !MATCH(0x10a0802,"\x49\x8d\x56\x08\x49\x8d\x8d\xe0\x00\x00\x00\xe8\x6e\xc2\x14\xff") ||
+         !MATCH(0x10a48a0,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\xf9\x48\x81\xc1\xb0\x00\x00\x00") ||
+         !MATCH(0x10aa890,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x4c\x8b\x81\x70\x01\x00\x00") ||
+         !MATCH(0x1eca80,"\x48\x89\x5c\x24\x08\x48\x89\x74\x24\x10\x48\x89\x7c\x24\x18\x4c\x8b\x01"))) return false;
     if (cfg.interrupt && !MATCH(0xf85ec0,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x83\xb9")) return false;
     if (parry_feedback() &&
         (!MATCH(0xd65480,"\x4c\x8b\xdc\x49\x89\x4b\x08\x55\x53\x41\x54") ||
@@ -237,6 +308,7 @@ static bool compatible(void)
 {
     if ((cfg.parry || cfg.air_dodge) && !input_compatible()) return false;
     if (cfg.parry && !parry_compatible()) return false;
+    if (pad_hooks_needed() && !pad_compatible()) return false;
     if (cfg.parry_pose &&
         (!MATCH(0x814750,"\x48\x89\x5c\x24\x08\x44\x8b\x15\xc8\x22\x1b\x01\x8d\x42\x1f") ||
          !MATCH(0x814800,"\x48\x89\x5c\x24\x08\x48\x89\x74\x24\x10\x57\x48\x83\xec\x20") ||
@@ -330,6 +402,8 @@ static bool create_hooks(void)
     if (cfg.ground_exit && !HOOK(0x8e7530,on_bool,bool_test)) return false;
     if (cfg.early_getup && !HOOK(0x8e9300,on_active,active_test)) return false;
     if (cfg.parry && !HOOK(0xf6f680,on_melee_row,submit_row)) return false;
+    if (pad_hooks_needed() && (!HOOK(0x1c6f30,on_read_pad,read_pad) ||
+                               (cfg.rumble>0 && !HOOK(0x312320,on_rumble,mix_rumble)))) return false;
     if (parry_feedback() && (!HOOK(0xd65480,on_effect_tick,effects.tick) ||
                              !HOOK(0x6ae7d0,on_links,effects.links) ||
                              !HOOK(0xd31960,on_quit,effects.quit))) return false;
@@ -376,6 +450,8 @@ static void start(void)
     action_index = (void *)(game+0x13639c0);
     input_slot = (void *)(game+0xd36450);
     read_buttons = (void *)(game+0xd36c50);
+    pad_type = (void *)(game+0x8d0d0);
+    rumble_slot = (void *)(game+0x2d7f40);
     pose_format = (void *)(game+0x814750);
     make_buffer = (void *)(game+0x814800);
     sample_pose = (void *)(game+0x87f350);
@@ -396,6 +472,17 @@ static void start(void)
     response.message = (void *)(game+0x94b880);
     response.release = (void *)(game+0x2084c0);
     response.clear = (void *)(game+0x11e570);
+    recoil.refresh = (void *)(game+0x10a4a30);
+    recoil.locate = (void *)(game+0x1eca80);
+    recoil.series = (void *)(game+0x10a48a0);
+    recoil.answers = (void *)(game+0x10aa890);
+    grant_reward = (void *)(game+0xffdf60);
+    freeze.begin = (void *)(game+0xd95550);
+    freeze.end = (void *)(game+0xd95740);
+    effects.new_shake = (void *)(game+0x301ff0);
+    effects.start_shake = (void *)(game+0x302340);
+    effects.scale_shake = (void *)(game+0x3022c0);
+    effects.free_shake = (void *)(game+0x302860);
     effects.create = (void *)(game+0x142a420);
     effects.emit = (void *)(game+0x45e4f0);
     effects.play = (void *)(game+0x145ca20);
@@ -418,8 +505,10 @@ static void start(void)
         report("Skipped. Failed to install the selected combat hooks.\r\n");
         return;
     }
-    char status[1792];
-    snprintf(status,sizeof status,"Fluid Melee Combat 0.17.1 ready. Preset %ls\r\n"
+    if (cfg.hit_stop>0 && parry_feedback()) freeze.timer=CreateThreadpoolTimer(freeze_over,NULL,NULL);
+    char status[2560];
+    snprintf(status,sizeof status,"Fluid Melee Combat 0.20.0 ready. Preset %ls\r\n"
+             "Parry impact: body %.0f%% for %.0f ms, pushback %.2f m over %.0f ms, freeze %.0f ms, camera kick %.0f%%, valor %.0f\r\n"
              "Parry same-chain protection %.0f ms, AI breather %d, hold guard %d, guard cost %g%% of severity\r\n"
              "Parry success cooldown %.0f ms, spear cancel %d, follow-up trace %.0f ms, pause %.0f ms\r\n"
              "Parry directional %.0f%%, tilt %.0f degrees, flash spread %.0f%%, heavy compression +%.0f%%\r\n"
@@ -435,8 +524,10 @@ static void start(void)
              "miss/heavy/power %.0f/%.0f/%.0f ms\r\n"
              "Mid-swing %d, ground dodge %d (%.0f ms), request pulse %.0f ms, roll ramp %.0f ms, taper %.0f ms\r\n"
              "Attack playback x%.3f, direct roll %d, catch-up %.0f%% up to %.1f m/s, ease %.0f ms\r\n"
-             "Parry %d, key %s, pad %s, %.0f/%.0f ms, arc %.0f degrees, stagger %.0f, counter x%.2f for %.0f ms\r\n",
-             preset,cfg.follow*1000,cfg.breather,cfg.hold_guard,cfg.guard_cost_percent,
+             "Parry %d, key %s, pad %s, %.0f/%.0f ms, arc %.0f degrees, stagger %.0f, counter x%.2f for %.0f ms\r\n"
+             "Controller combination window %.0f ms, vibration %.0f%%\r\n",
+             preset,cfg.reaction*100,cfg.reaction_time*1000,cfg.shove,cfg.shove_time*1000,
+             cfg.hit_stop*1000,cfg.kick*100,cfg.valor,cfg.follow*1000,cfg.breather,cfg.hold_guard,cfg.guard_cost_percent,
              cfg.success_cooldown*1000,cfg.cancel_on_attack,cfg.trace_after*1000,cfg.hit_pause*1000,
              cfg.direction*100,cfg.tilt*57.29578f,cfg.flash_spread*100,cfg.heavy_recoil*100,
              cfg.step_distance,cfg.step_time*1000,cfg.arm_drive*100,cfg.torso_drive*100,
@@ -452,7 +543,7 @@ static void start(void)
              cfg.active_hits,cfg.ground_dodge,cfg.ground_delay*1000,cfg.pulse*1000,cfg.ramp*1000,cfg.taper*1000,
              cfg.playback,cfg.direct_roll,cfg.catchup*100,cfg.catchup_speed,cfg.ease*1000,
              cfg.parry,cfg.key.label,cfg.pad.label,cfg.window*1000,cfg.cooldown*1000,cfg.arc,cfg.severity,
-             cfg.counter,cfg.counter_time*1000);
+             cfg.counter,cfg.counter_time*1000,cfg.combo_window*1000,cfg.rumble*100);
     report(status);
 }
 

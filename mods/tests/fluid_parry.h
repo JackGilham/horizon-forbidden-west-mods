@@ -4,6 +4,7 @@
    layout fixtures. None of the function pointers below execute game code. */
 static BYTE foe[0x328], other[0x328], person[0x60], receiver[0x60], buddy[0x50], fact[0x48];
 static BYTE bank[0x4900], input_msg[0x20], action[4], collision[0xb0], damage_component[0xc0];
+static BYTE rewards[0xf0], recoiling[0x1e0];
 static BYTE event_link[0x50], event_data[0xe0], row[0x70], human_type[0x50], robot[0x50], light_hp[0x50];
 static BYTE scene[16], scene_vt[0x48], wing[0x40], flash[0x40], wing_instance[0x290], flash_instance[0x290];
 static BYTE module[0x500], event_owner[0x28], wing_config[0xb0];
@@ -16,6 +17,8 @@ static int additions, removals, moves, quit_count, links_count, burst_stops;
 static Pose shown, flash_pose;
 static bool human, focus_ok=true;
 static Id test_size;
+static float want_severity=75;
+static int want_part=7;
 static int packets, descriptions, cleared, registered, emitted, stopped, forwarded;
 static float submitted;
 static unsigned pause_count;
@@ -68,8 +71,10 @@ static void model_pause(Object enemy, Object msg, int mode)
 static Object test_lookup(Object list, Object type)
 {
     if (list==foe+0xa0 && type==game+0x21dd440) return human ? person : NULL;
+    if (list==foe+0xa0 && type==game+0x21c2750) return recoiling;
     if (list==actor+0xa0) {
         if (type==game+0x21b49f0) return receiver;
+        if (type==game+0x21b5020) return rewards;
         if (type==game+0x21a3080 || type==game+0x21bc370 || type==game+0x21e6c30) return NULL;
     }
     return lookup(list,type);
@@ -128,7 +133,7 @@ static Object init_packet(Object data, Object event, Object header, float hp, co
                           float severity, int part)
 {
     assert(!((uintptr_t)data&15) && event==event_link && ptr(header,0)==human_type);
-    assert(integer(header,8)==(8|64) && hp==0 && severity==75 && part==7);
+    assert(integer(header,8)==(8|64) && hp==0 && severity==want_severity && part==want_part);
     for (size_t i=0; i<4; ++i) assert(!impulse[i]);
     putp(data,0x40,retain(event_owner));
     return data;
@@ -359,10 +364,10 @@ static void step_tests(void)
     attempt(88); putd(melee,0x1c0,88); assert(step_velocity(88,.02f)==0);
     putd(melee,0x1c0,-DBL_MAX);
     attempt(89); mover[0x151]=0; assert(step_velocity(89,.02f)==0);
-    assert(!strcmp(guard_blocker(actor,dodge),"no floor contact")); mover[0x151]=1;
+    assert(!strcmp(guard_state(actor,dodge,NULL),"no floor contact")); mover[0x151]=1;
     assert(guard.armed && step_velocity(89.02,.02f)==0);
     attempt(90); stagger[0x50]=1; assert(step_velocity(90,.02f)==0);
-    assert(!strcmp(guard_blocker(actor,dodge),"hit reaction")); stagger[0x50]=0;
+    assert(!strcmp(guard_state(actor,dodge,NULL),"hit reaction")); stagger[0x50]=0;
     attempt(91); putp(game,0x8982c40,other); assert(step_velocity(91,.02f)==0);
     putp(game,0x8982c40,timer);
     attempt(92); assert(step_velocity(92,.15f)==0 && step_velocity(92.04,.02f)==0);
@@ -766,7 +771,7 @@ static void direction_tests(void)
         float lean[2];
         lean_towards(&g.point,1,lean);
         assert(fabsf(hypotf(lean[0],lean[1])-1)<1e-6f);
-        assert(shield_pose(actor,&model,&face,1,1,&g,lean));
+        assert(shield_pose(actor,&model,&face,1,1,&g,lean,0));
         assert(side*face.basis[1][0]>.2f && up*face.basis[1][2]>.2f);
         assert(face.basis[1][1]>=cosf(cfg.tilt)-1e-6f);
         float across=0, height=0, normal=0;
@@ -786,10 +791,28 @@ static void direction_tests(void)
         assert(side*across>0 && up*height>0 && fabsf(normal-cfg.flash_offset)<1e-5f);
         assert(fabsf(hypotf(across/(.4f*.56f),height/(.32f*.56f))-1)<1e-5f);
     }
+    /* On a timed win the wing stands between her and the attacker. */
+    cfg.reaction=1;
+    for (int bearing=-100;bearing<=100;bearing+=25) {
+        float a=bearing*.01745329252f, straight[2]={0};
+        Guard g={.success=5,.deflected=true,.point={.push={sinf(a),-cosf(a)}}};
+        float turn=blow_turn(&g,1e-6);
+        assert(fabsf(turn-a)<1e-4f);
+        Pose own, model, face;
+        memcpy(&own,actor+0xd8,sizeof own);
+        assert(shield_pose(actor,&model,&face,1,0,&g,straight,turn));
+        float facing=0, ahead=0;
+        for (int i=0;i<3;++i) {
+            float to=-(own.basis[0][i]*g.point.push[0]+own.basis[1][i]*g.point.push[1]);
+            facing+=to*face.basis[1][i];
+            ahead+=to*(float)(face.position[i]-own.position[i]);
+        }
+        assert(facing>.9999f && ahead>.3f && fabsf(face.basis[2][2]-own.basis[2][2])<1e-6f);
+    }
     assert(impact_pulse(.04)>.9999f && impact_pulse(.085)>.9999f && impact_pulse(.11)<.95f);
     assert(brace_time(.06,cfg.pose_blend)==cfg.pose_blend && brace_time(.09,cfg.pose_blend)==cfg.pose_blend);
     cfg=saved;
-    puts("Contact projection, fallback, four diagonal tilts, small wing flash bounds and heavy recoil passed.");
+    puts("Contact projection, fallback, four diagonal tilts, small wing flash bounds, heavy recoil and facing the attacker passed.");
 }
 
 static void all_angle_tests(void)
@@ -1037,7 +1060,7 @@ static void shield_tests(Object *items)
     putp(damage_component,0x98,other); putd(collision,0x48,-1.125);
     assert(contact_at(76.1,foe,actor,robot)==-1 && guard.point.side>0);
     assert(number(shield_component,0x50)==15 && guard.cues==(CUE_FLASH|CUE_SOUND));
-    assert(!guard_view(&guard,76.1,cfg.shield_impact).ordinary);
+    assert(!guard_view(&guard,76.1,cfg.shield_impact,cfg.shield_impact).ordinary);
     fx_tick(76.11); assert(burst.effect && !guard.cues && guard.counter);
     putp(damage_component,0x98,event_link); putd(collision,0x48,1.125);
     cfg.feedback=cfg.impact_sound=false;
@@ -1147,10 +1170,22 @@ static void test_exits(void)
     putp(rows+115*0x30,0,NULL); putp(rows+172*0x30,0,NULL);
 }
 
+#include "fluid_pad.h"
+
+/* The older cases time the guard on its own. reaction_tests covers the
+   body and the pushback with the shipped settings. */
+static void guard_only(void)
+{
+    cfg.reaction=cfg.shove=cfg.hit_stop=cfg.kick=cfg.valor=0;
+    cfg.pose_impact=.23f;
+    cfg.shield_impact=.19f;
+}
+
 static void parry_tests(void)
 {
     Settings saved=cfg;
     setup();
+    guard_only();
     cfg.diagnostics=false;
     /* Also exercise tap-only mode with the legacy single-press fixtures. */
     cfg.hold_guard=false;
@@ -1302,7 +1337,7 @@ static void parry_tests(void)
     physical_button=true; press_at(47,false); assert(guard.armed && guard.pressed==47);
     press_at(47.8,false); assert(!guard.armed);
     physical_button=false; press_at(47.81,false);
-    cfg=saved; cfg.diagnostics=false; cfg.hold_guard=false;
+    cfg=saved; guard_only(); cfg.diagnostics=false; cfg.hold_guard=false;
     cue_tests();
     step_tests();
     parry_sequence_tests();
@@ -1310,6 +1345,7 @@ static void parry_tests(void)
     held_guard_tests();
     all_angle_tests();
     resumed_guard_tests();
+    pad_tests();
     shield_tests(items);
     items[5254]=items[112]=NULL; remember_effects(items); remember_impact(items); free(items);
     assert(!integer(wing,0x18) && !integer(flash,0x18) && !integer(sound,0x18));

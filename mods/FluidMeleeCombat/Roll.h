@@ -194,10 +194,11 @@ static bool extend(Roll *r, uintptr_t actor, double now, float dt, bool active, 
 
 static bool walking_velocity_needed(void)
 {
-    return cfg.extended || (cfg.parry && cfg.step_distance>0);
+    return cfg.extended || (cfg.parry && (cfg.step_distance>0 || cfg.shove>0));
 }
 
 static void parry_step(Object state, Object actor, Object dodge, Vector *out, double now, float dt);
+static void parry_shove(Object state, Object actor, Object dodge, Vector *out, double now, float dt);
 
 static Vector *on_velocity(Object state, Vector *out, float dt)
 {
@@ -210,6 +211,7 @@ static Vector *on_velocity(Object state, Vector *out, float dt)
     notice(WALK);
     double now=game_seconds();
     if (cfg.parry && cfg.step_distance>0) parry_step(state,actor,dodge,out,now,dt);
+    if (cfg.parry && cfg.shove>0) parry_shove(state,actor,dodge,out,now,dt);
     if (!cfg.extended) return result;
     bool active = tag(ptr(dodge,0x58),integer(dodge,0x60));
     bool continuing=motion.extended && motion.actor==(uintptr_t)actor &&

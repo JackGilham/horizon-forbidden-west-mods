@@ -51,19 +51,24 @@ enum Notice {
     BOUNCE, GETUP_READY, GETUP_OPEN, GETUP_SKIP, PARRY_SOUND, PARRY_NO_SOUND,
     PARRY_NO_SPARK, PARRY_NO_IMPACT_ASSET, PARRY_NO_SOUND_ASSET,
     SLAM_READY, SLAM_CANCEL, SHIELD_UP, SHIELD_ARM, SHIELD_MISSING,
-    PARRY_STEP, PARRY_DRIVE, SHIELD_PULSE, FACE_FLASH, PARRY_FEET, PARRY_GAP,
+    PARRY_STEP, PARRY_SHOVE, PARRY_REACTION, PARRY_DRIVE, SHIELD_PULSE, FACE_FLASH, PARRY_FEET, PARRY_GAP,
     PARRY_BREATHER, PARRY_NO_BREATHER, SHIELD_HELD, SHIELD_UNAVAILABLE,
     BLAST_HOLD_POSE, BLAST_LOOP_POSE, IDLE_POSE, ORB_POSE, CLASSIC_FALLBACK, BLOCK_FALLBACK,
-    GUARD_HIT_FX, GUARD_BROKEN_FX, GUARD_HIT_AUDIO, GUARD_BROKEN_AUDIO, GUARD_CUE_FALLBACK, NOTICES
+    PARRY_THROWN, PARRY_FREEZE, PARRY_NO_FREEZE, PARRY_KICK, PARRY_NO_KICK, PARRY_VALOR, PARRY_NO_VALOR,
+    PARRY_PART, PARRY_NO_PART,
+    GUARD_HIT_FX, GUARD_BROKEN_FX, GUARD_HIT_AUDIO, GUARD_BROKEN_AUDIO, GUARD_CUE_FALLBACK,
+    PAD_BACK, PAD_COMBO, PAD_LEAK, PAD_RUMBLE, NOTICES
 };
 static void notice(enum Notice which);
 static void remember_effects(Object *items);
 static void remember_shield(Object *items);
 static void remember_impact(Object *items);
 static void remember_guard_hits(Object *items);
+static void remember_kick(Object *items);
 static bool parry_feedback(void)
 {
-    return cfg.parry && (cfg.shield || cfg.feedback || cfg.burst || cfg.impact_sound);
+    return cfg.parry && (cfg.shield || cfg.feedback || cfg.burst || cfg.impact_sound ||
+                         cfg.hit_stop>0 || cfg.kick>0);
 }
 #include "Damage.h"
 
@@ -79,6 +84,8 @@ static void prepare(const Group *group)
         remember_guard_hits(items);
     if (group->count==23437 && cfg.parry && cfg.feedback &&
         resource(items[131],0x1921898,&dodge_id)) remember_effects(items);
+    if (group->count==23437 && cfg.parry && cfg.kick>0 &&
+        resource(items[131],0x1921898,&dodge_id)) remember_kick(items);
     if (group->count==1428 && cfg.parry && (cfg.burst || cfg.impact_sound) &&
         resource(items[0],0x19296b0,&weapon_id)) remember_impact(items);
     if (group->count == 23437 && (cfg.reserve || cfg.unlimited)) {
