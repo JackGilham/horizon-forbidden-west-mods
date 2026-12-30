@@ -19,6 +19,7 @@ MODS = {
     "SharpshotRange": "Increased Weapon Ranges",
     "ExtendedFocus": "Extended Focus",
     "ShieldwingGlide": "Shieldwing Glide",
+    "FasterMounts": "Faster Mounts",
     "ClimbingAssist": "Climbing Assist",
     "CliffRoutePrototype": "Cliff Route Prototype",
     "WeaponTechniquesPerAmmoType": "Weapon Techniques per Ammo Type",
@@ -40,7 +41,8 @@ RELEASES = {"UntimedHuntingGrounds": "1.0.0", "RecoverDetachedMachineParts": "1.
 PLAYTEST_VERSIONS = {"CliffRoutePrototype": "0.2.2",
                      "FluidMeleeCombat": "0.17.1",
                      "ValorSurgeSwitcher": "0.5.2",
-                     "PurgewaterSnapmaw": "0.2.7", "ShieldwingGlide": "1.2.0"}
+                     "PurgewaterSnapmaw": "0.2.7", "ShieldwingGlide": "1.3.0",
+                     "FasterMounts": "0.1.0"}
 
 
 def xml(root):

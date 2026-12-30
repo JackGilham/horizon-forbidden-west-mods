@@ -8,12 +8,13 @@ Each mod has its own installation and configuration instructions.
 | Better Crafting | [Crafting and configuration](mods/BetterCrafting/README.txt) |
 | Climbing Assist | [README](mods/ClimbingAssist/README.txt) |
 | Extended Focus | [README](mods/ExtendedFocus/README.txt) |
+| Faster Mounts (playtest) | [Mount speeds and Gauntlet Runs](mods/FasterMounts/README.txt) |
 | Fluid Melee Combat (playtest) | [Controls, presets and testing](mods/FluidMeleeCombat/README.txt) |
 | Ghost Progression | [Skills and installation](mods/GhostProgression/README.txt) |
 | Outfit and Valor Surge Wheel | [Controls and configuration](mods/OutfitWheel/README.txt) |
 | Recover Detached Machine Parts | [README](mods/RecoverDetachedMachineParts/README.txt) |
 | Second Weapon Wheel | [Controls and Inventory setup](mods/SecondWeaponWheel/README.txt) |
-| Shieldwing Glide (playtest) | [Glider and flying-mount settings](mods/ShieldwingGlide/README.txt) |
+| Shieldwing Glide (playtest) | [Glider settings](mods/ShieldwingGlide/README.txt) |
 | Smart Stash Restock | [README](mods/SmartStashRestock/README.txt) |
 | Untimed Arena Medals | [Native plug-in](native/package/README.txt) and [standalone installer](native/standalone-readme.txt) |
 | Untimed Hunting Ground Stripes | [README](mods/UntimedHuntingGrounds/README.txt) |

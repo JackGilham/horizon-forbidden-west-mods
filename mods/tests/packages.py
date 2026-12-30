@@ -53,7 +53,7 @@ def verify(archive_path):
         # The combined release replaces the old wheel in place, including its INI.
         stem = "OutfitWheel" if outfit_wheel else title.replace(" ", "")
         crafting = title in ("Faster Crafting", "Better Crafting")
-        has_config = (weapon_ranges or outfit_wheel or crafting or title in ("Sharpshot Range", "Shieldwing Glide", "Climbing Assist", "Second Weapon Wheel", "Fluid Melee Combat") or (title == "Extended Focus" and version_tuple >= (1, 1, 0))
+        has_config = (weapon_ranges or outfit_wheel or crafting or title in ("Sharpshot Range", "Shieldwing Glide", "Faster Mounts", "Climbing Assist", "Second Weapon Wheel", "Fluid Melee Combat") or (title == "Extended Focus" and version_tuple >= (1, 1, 0))
                       or (title == "Valor Surge Switcher" and version_tuple >= (0, 3, 0))
                       or (title == "Upgrade Shopping List" and version_tuple >= (1, 4, 0))
                       or (title == "Recover Detached Machine Parts" and version_tuple >= (1, 1, 0)))
@@ -243,7 +243,29 @@ def verify(archive_path):
                 key = "L" if version_tuple >= (0, 1, 1) else "K"
                 assert settings_ini["Keyboard"]["Toggle"] == key and settings_ini["Controller"]["Toggle"] == "RT"
                 defaults[title] = []
-            if title == "Shieldwing Glide" and version_tuple >= (1, 2, 0):
+            if title == "Faster Mounts":
+                ini = ConfigParser(interpolation=None)
+                ini.read_string(archive.read(settings).decode("ascii"))
+                riding = ("walk", "trot", "canter", "gallop", "dash")
+                flying = ("ground", "forward", "climb", "dive", "hover")
+                modes = {"Charger": riding, "Bristleback": riding, "Clawstrider": ("walk", "jog", "fastjog"),
+                         "Sunwing": flying, "Waterwing": flying + ("swim", "swimup", "swimdown", "underwaterhover"),
+                         "Skiff": ("forward", "reverse")}
+                assert ini.sections() == ["General", *modes]
+                assert dict(ini["General"]) == {"enableduringraces": "Off"}
+                for mount, keys in modes.items():
+                    assert dict(ini[mount]) == {key + "speedpercent": "30" for key in keys}
+                assert sorted(archive.namelist()) == sorted([
+                    "plugins/FasterMounts.dll", settings, "README.txt", "fomod/info.xml", "fomod/ModuleConfig.xml"])
+                assert archive.read("README.txt").decode("utf-8").splitlines()[0] == f"{title} {version} | Playtest"
+                defaults[title] = []
+            if title == "Shieldwing Glide" and version_tuple >= (1, 3, 0):
+                ini = ConfigParser(interpolation=None)
+                ini.read_string(archive.read(settings).decode("ascii"))
+                assert ini.sections() == ["Shieldwing"] and dict(ini["Shieldwing"]) == {"gravity": "-1"}
+                assert sorted(archive.namelist()) == sorted([
+                    "plugins/ShieldwingGlide.dll", settings, "README.txt", "fomod/info.xml", "fomod/ModuleConfig.xml"])
+            if title == "Shieldwing Glide" and (1, 2, 0) <= version_tuple < (1, 3, 0):
                 ini = ConfigParser(interpolation=None)
                 ini.read_string(archive.read(settings).decode("ascii"))
                 assert dict(ini["FlyingMounts"]) == {
