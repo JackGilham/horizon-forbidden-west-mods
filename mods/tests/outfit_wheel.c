@@ -144,12 +144,14 @@ static void stock_aim(Object c, Object input)
 static void stock_dispatch(Object c, int action) { assert(c==controller); last_action = action; }
 static Object icon_for(Object item) { return item; }
 
-static BYTE manager[0x210], logic[0x298], templates[168*6], stock[0x170], donor[0xd8], frame[0x170];
+static BYTE manager[0x210], logic[0x3a0], templates[168*6], stock[0x170], donor[0xd8], frame[0x170];
 static BYTE window[8], display[8], prefs[8], window_vt[0xb0], display_vt[0x190], prefs_vt[0x200];
 static Object stock_children[160], children[160], configs[160], widgets[160];
 static BYTE level_template[0xd8], weave_template[0xd8], diamond_empty[0x40], diamond_full[0x40];
 static BYTE weave_locked[0x40], weave_empty[0x40], weave_full[0x40];
 static BYTE divider_template[0xd8], divider_art[0x40];
+static BYTE arrow_template[0xd8], arrow_art[0x40];
+static BYTE arc_templates[SECTORS][0xd8], arc_art[SECTORS][0x40];
 static int node_count;
 static Point mouse;
 static char last_title[256], last_prompt[128], last_category[128];
@@ -310,6 +312,20 @@ static void setup(void)
     put(stock,0x28,donor); put(stock,0x50,(Object)stock_children); put(donor,0xb8,frame);
     put(logic,0x70,donor); put(logic,0xf0,donor); put(logic,0xf8,donor);
     put(logic,0x160,donor);
+    put(logic,0x298,arrow_template);
+    *(float *)(logic+0x350)=182.5f;
+    put(arrow_template,0,game+IMAGE_TYPE); put(arrow_template,0xb8,arrow_art);
+    memcpy(arrow_template+0x80,(float[]){1,0.9f,0.8f,0.95f},16);
+    arrow_template[0xc8]=1;
+    for (int i=0;i<SECTORS;++i) {
+        Object arc=arc_templates[i];
+        put(templates+i*0xa8,0x40,arc);
+        put(arc,0,game+IMAGE_TYPE); put(arc,0xb8,arc_art[i]);
+        *(float *)(arc+0x40)=-sector_x[i]*0.7f;
+        *(float *)(arc+0x44)=sector_y[i]*0.7f;
+        *(float *)(arc+0x98)=i*60.0f;
+        arc[0xc9]=i==3;
+    }
     put(donor,0,game+IMAGE_TYPE); put(divider_template,0,game+IMAGE_TYPE);
     put(divider_template,0xb8,divider_art);
     *(float *)(divider_template+0x8c)=0.53333336f;
@@ -320,7 +336,6 @@ static void setup(void)
     *(float *)(weave_template+0x80)=0.48675f;
     *(float *)(logic+0x1c0+5*16)=0.4f;
     donor[0xc8]=donor[0xc9]=1;
-    for (int i=0; i<6; ++i) put(templates+i*0xa8,0x40,donor);
     put(templates,0,triple); put(templates,0x20,triple_selected);
     put(triple,0xb8,triple_back); put(triple_selected,0xb8,triple_lit);
     put(logic,0x290,templates); *(int *)(logic+0x288)=6; put(templates,0x10,donor); put(templates,0x30,donor);
@@ -524,12 +539,79 @@ static void check_localized_rows(void)
         if (is_weave) last_weave = fmaxf(last_weave,top+half_h);
         else assert(top-half_h > last_weave);
     }
+    /* Long weaves still need the footer when skill labels are hidden. */
+    skill_display = DETAILS_ICONS;
+    hud.detail_slot = -2;
+    paint_detail_icons(1);
+    assert(hud.skill_divider[0x78] && hud.weave_name[5][0x78]);
+    assert(!hud.skill_name[0][0x78] && !hud.skill_icon[2][0x78] && hud.skill_icon[5][0x78]);
+    float icon_y = *(float *)(hud.skill_icon[0]+0xe4);
+    assert(icon_y == *(float *)(hud.skill_icon[5]+0xe4));
+    assert(icon_y > *(float *)(hud.weave_name[5]+0xe4));
+    assert(icon_y + *(float *)(hud.skill_icon[0]+0x24)/2 <= bounds.bottom*wheel_size+0.01f);
+    skill_display = DETAILS_FULL;
     hud.category_font = normal;
     hud.details[1] = saved;
     hud.detail_slot = -2;
     paint_detail_icons(1);
     assert(*(int *)(hud.skill_name[0]+0x248)==normal && hud.weave_divider[0x78]);
     assert(*(float *)(hud.weaves[0]+0xe4)<80*wheel_size && !hud.weave_name[1][0x78]);
+}
+
+static void check_icon_centre(Object icon, Object brush, int position)
+{
+    Object cfg=ref_at(icon,0x28);
+    float x=*(float *)(cfg+0x40), y=*(float *)(cfg+0x44);
+    assert(fabsf(hypotf(x,y)-193.75f*wheel_size)<0.001f);
+    assert(side_sector(x,y,1,true)==position);
+    float angle=(position-1)*(3.14159265f/9);
+    assert(fabsf(x*cosf(angle)+y*sinf(angle))<0.001f);
+    assert(!memcmp(cfg+0x40,ref_at(brush,0x28)+0x40,2*sizeof(float)));
+}
+
+static void check_arrow(int expected)
+{
+    for (int i=0;i<SECTORS;++i) {
+        Object arc=hud.outfit_arc[i];
+        if (!outfits_enabled) { assert(!arc); continue; }
+        assert(arc && !!arc[0x78]==(!session.valor && expected==3*i+1));
+    }
+    for (int i=0;i<SURGE_SLOTS;++i) {
+        Object arrow=hud.arrow[i];
+        if (!hud.has_valor && i%3!=1) {
+            assert(!arrow);
+            continue;
+        }
+        assert(arrow && !!arrow[0x78]==(i==expected));
+        if (i!=expected) continue;
+        Object cfg=ref_at(arrow,0x28);
+        assert(cfg[23]==ARROW_ID+i && ref_at(cfg,0xb8)==arrow_art);
+        assert(!memcmp(cfg+0x80,arrow_template+0x80,16));
+        assert(!memcmp(cfg+0xc8,arrow_template+0xc8,2));
+        float x=*(float *)(cfg+0x40), y=*(float *)(cfg+0x44);
+        assert(fabsf(hypotf(x,y)-182.5f*outfit_scale*wheel_size)<0.001f);
+        assert(side_sector(x,y,1,true)==i);
+        assert(*(float *)(cfg+0x98)==20*(1-i) && *(float *)(cfg+0x9c)==20*(1-i));
+        assert(*(int *)(cfg+0x50)==lroundf(80*outfit_scale*wheel_size));
+        assert(*(int *)(cfg+0x54)==lroundf(17*outfit_scale*wheel_size));
+    }
+}
+
+static void check_outfit_arrow(int sector)
+{
+    assert(!session.valor);
+    check_arrow(sector<0 ? -1 : 3*sector+1);
+    if (sector<0) return;
+    assert(hud.highlight[sector][0x78]);
+    const int stock_order[]={0,5,4,3,2,1};
+    int index=stock_order[sector];
+    Object cfg=ref_at(hud.outfit_arc[sector],0x28), src=arc_templates[index];
+    assert(cfg[23]==29+sector && ref_at(cfg,0xb8)==arc_art[index]);
+    assert(!memcmp(cfg+0xc8,src+0xc8,2));
+    assert(*(float *)(cfg+0x98)==index*60 && *(float *)(cfg+0x9c)==index*60);
+    assert(*(float *)(cfg+0x40)==*(float *)(src+0x40)*outfit_scale*wheel_size);
+    assert(*(float *)(cfg+0x44)==*(float *)(src+0x44)*outfit_scale*wheel_size);
+    assert(*(int *)(cfg+0x50)==scaled_pixels(170) && *(int *)(cfg+0x54)==scaled_pixels(33));
 }
 
 #include "outfit_surges.h"
@@ -553,6 +635,12 @@ static void check_applied_look(void)
 
 int main(int argc, char **argv)
 {
+    if (argc==5 && !strcmp(argv[1],"--display")) {
+        load_wheel_display();
+        assert((int)weave_display==atoi(argv[2]) && (int)skill_display==atoi(argv[3]));
+        assert(show_valor_effects==atoi(argv[4]));
+        return 0;
+    }
     if ((argc==6 || argc==7) && !strcmp(argv[1],"--categories")) {
         load_controls();
         assert(controls[0].category.code[0]==atoi(argv[2]) && controls[1].category.code[0]==atoi(argv[3]));
@@ -572,7 +660,7 @@ int main(int argc, char **argv)
     assert(argc==2 || argc==3 || outfits_only);
     float percent = argc>=3 ? strtof(argv[2],NULL) : 100.0f;
     float scale = percent/100.0f;
-    load_wheel_size();
+    load_wheel_display();
     assert(wheel_size==scale);
     sites(argv[1]); setup();
     if (outfits_only) {
@@ -604,7 +692,10 @@ int main(int argc, char **argv)
     int attached_nodes=node_count;
     if (outfits_only) {
         assert(!session.valor && !hud.has_valor && !hud.triple && !hud.switch_hint);
-        for (int i=0;i<node_count;++i) assert(configs[i][23]<SURGE_ICON_ID);
+        for (int i=0;i<node_count;++i) {
+            int id=configs[i][23];
+            assert(id<SURGE_ICON_ID || (id>=ARROW_ID && id<ARROW_ID+18 && (id-ARROW_ID)%3==1));
+        }
         int before=hover_count;
         press(185); /* T */
         assert(!session.valor && !session.focus && hover_count==before+2);
@@ -619,7 +710,7 @@ int main(int argc, char **argv)
     assert(*(float *)(wedge+0x44)==-184.375f*scale && *(int *)(wedge+0x50)==lroundf(232*scale) && *(int *)(wedge+0x54)==lroundf(102*scale));
     Projection view;
     Point centre, top;
-    assert(projection(&view) && screen_point(&view,hud.root,&centre) && screen_point(&view,hud.icon[0],&top));
+    assert(projection(&view) && screen_point(&view,hud.root,&centre) && screen_point(&view,hud.base[0],&top));
     /* Fixture projection is half a screen pixel per HUD unit. The right
        edge stays at its original screen X as the radius changes. */
     float radius = centre.y-top.y;
@@ -631,11 +722,13 @@ int main(int argc, char **argv)
     assert(mouse_target((Point){centre.x,centre.y-radius*0.70f},false)==0);
     for (int i=0; i<SECTORS; ++i) {
         Point sector;
+        check_icon_centre(hud.icon[i],hud.rarity[i],3*i+1);
+        assert(!memcmp(ref_at(hud.icon[i],0x28)+0x40,ref_at(hud.fallback[i],0x28)+0x40,2*sizeof(float)));
         assert(screen_point(&view,hud.icon[i],&sector) && mouse_target(sector,false)==i);
     }
     assert(mouse_target((Point){800,540},false)==POINTER_GAP && mouse_target((Point){810,540},false)==POINTER_WEAPON);
     assert(wedge[0xc8] && wedge[0xc9] && !icon[0xc8] && !icon[0xc9]);
-    assert(hud.arrow[1][0x78] && hud.highlight[1][0x78]);
+    check_outfit_arrow(1);
     for (int i=0;i<node_count;++i) {
         BYTE id=configs[i][23];
         assert((id<41 || id>52) && (id<69 || id>74));
@@ -681,6 +774,7 @@ int main(int argc, char **argv)
     assert(!session.focus && session.sector==-1 && visibility_calls==before_shift);
     int before=hover_count;
     point_at(3); assert(session.sector==3 && !strcmp(last_title,"Outfit 3") && hover_count==before);
+    check_outfit_arrow(3);
     assert(skill_lookups==reads && !hud.skill_name[4][0x78] && !hud.skill_icon[5][0x78]);
     assert(ref_at(hud.diamonds[0],0x148)==diamond_empty && !hud.weaves[1][0x78]);
     assert(!hud.weaves[0][0x78] && !hud.weave_name[0][0x78]);
@@ -703,7 +797,9 @@ int main(int argc, char **argv)
     }
     stick[0]=1; press(37); tick();
     assert(session.focus && session.sector==-1);
+    check_outfit_arrow(1);
     stick[0]=0; tick(); stick[1]=1; tick(); assert(session.sector==0);
+    check_outfit_arrow(0);
     starting_owner=1; stick[1]=-1; tick(); assert(session.sector==0);
     starting_owner=-1; stick[1]=1;
     char expected_glyph[64];
@@ -711,7 +807,9 @@ int main(int argc, char **argv)
     else snprintf(expected_glyph,sizeof expected_glyph,"<icon name=Xbox_Left_Thumbstick_Button scale=%ld>",lroundf(percent));
     assert(!strcmp(last_prompt,expected_glyph) && *(int *)(hud.prompt+0x248)==lroundf(15*scale));
     press(38); assert(session.page==1 && session.sector==-1);
+    check_outfit_arrow(-1);
     stick[1]=0; tick(); stick[1]=1; tick();
+    check_outfit_arrow(0);
     /* Rehash two equal resource keys. Only the chosen instance can equip. */
     InventorySlot tmp=stacks[6]; stacks[6]=stacks[7]; stacks[7]=tmp;
     close_wheel(7,true); assert(equip_count==2 && last_equipped==items[6]);
@@ -730,6 +828,7 @@ int main(int argc, char **argv)
     open_wheel(5,false); press(139); point_at(4); stacks[4].hash=0;
     close_wheel(6,true); assert(equip_count==2); stacks[4].hash=1;
     open_wheel(6,false); point_at(2); mouse=(Point){960,540}; tick();
+    check_outfit_arrow(1);
     assert(!session.focus); close_wheel(6,true); assert(last_action==6 && equip_count==2);
     open_wheel(7,false); press(139); point_at(2); in_game=false; tick(); in_game=true; tick();
     close_wheel(6,true); assert(equip_count==2 && last_action==0);
@@ -741,7 +840,9 @@ int main(int argc, char **argv)
     press(173); press(204); assert(session.focus && session.page==1);
     assert(!hud.prompt[0x78] && !hud.rarity[5][0x78]);
     assert(hud.base[5][0x78] && !hud.highlight[5][0x78] && !hud.icon[5][0x78]);
-    point_at(5); assert(hud.arrow[5][0x78] && hud.highlight[5][0x78] && !hud.base[5][0x78]);
+    point_at(0); check_outfit_arrow(0);
+    point_at(5); assert(hud.highlight[5][0x78] && !hud.base[5][0x78]);
+    check_outfit_arrow(-1);
     assert(!strcmp(last_title,"No Outfit Selected") && !hud.category[0x78]);
     assert(!hud.portrait[0x78] && !hud.diamonds[0][0x78] && !hud.weaves[0][0x78]);
     assert(!hud.weave_name[0][0x78] && !hud.skill_name[0][0x78] && !hud.skill_icon[0][0x78]);
@@ -751,9 +852,11 @@ int main(int argc, char **argv)
     action_keys[1]=155; /* Stock slot 2 has been rebound to F12. */
     sample[0x20+173]=1; sample[0x20+155]=1; tick();
     assert(session.focus && session.sector==1 && !strcmp(last_title,"Outfit 7") && !weapon_selections);
+    check_outfit_arrow(1);
     sample[0x20+173]=0; tick();
     mouse=(Point){950,540}; tick();
     assert(!session.focus && session.page==1 && !weapon_selections);
+    check_outfit_arrow(-1);
     sample[0x20+155]=0; tick();
     point_at(1); press(action_keys[2]);
     assert(!session.focus && last_weapon_slot==2 && weapon_selections==1);
@@ -763,18 +866,39 @@ int main(int argc, char **argv)
     sample[0x20+140]=0; tick(); tick();
     assert(session.focus && session.sector==3 && weapon_selections==1);
     close_wheel(6,true); assert(equip_count==3 && last_equipped==items[3] && last_action==0);
-    open_wheel(12,false); point_at(1); mouse=(Point){780,540}; tick();
+    open_wheel(12,false); point_at(3); mouse=(Point){780,540}; tick();
     assert(session.focus && session.sector==-1);
+    check_outfit_arrow(1);
     close_wheel(6,true); assert(equip_count==3 && last_action==0);
     check_applied_look();
     for (int i=0;i<6;++i) {
         open_wheel(13+i,false); sample[0x20+139]=1; press(action_keys[i]);
         assert(session.focus && session.sector==i);
+        check_outfit_arrow(i);
         close_wheel(7,false);
     }
     if (outfits_only) {
+        /* A rebuilt HUD may retain visible children after the donor is lost. */
+        Object old_arrow=hud.arrow[16], old_arc=hud.outfit_arc[5];
+        assert(old_arrow[0x78] && old_arc[0x78]);
+        put(logic,0x298,NULL); stock[8]++;
+        open_wheel(19,false);
+        assert(!old_arrow[0x78] && !old_arc[0x78] && !hud.arrow[16] && hud.highlight[1][0x78]);
+        close_wheel(6,true);
+        put(logic,0x298,arrow_template); stock[8]++;
+        open_wheel(20,false);
+        assert(old_arrow==hud.arrow[16] && node_count==attached_nodes);
+        check_outfit_arrow(1);
+        close_wheel(6,true);
+        /* The short pointer still works if just its curved base is missing. */
+        old_arc=hud.outfit_arc[1];
+        put(templates+5*0xa8,0x40,NULL); stock[8]++;
+        open_wheel(21,false);
+        assert(!old_arc[0x78] && !hud.outfit_arc[1] && hud.arrow[4][0x78]);
+        close_wheel(6,true);
+        put(templates+5*0xa8,0x40,arc_templates[5]); stock[8]++;
         assert(!requests && !combat_lookups && !hud.switch_hint && !hud.has_valor);
-        puts("Passed outfits-only INI, original controls, no category prompt and no surge widgets.");
+        puts("Passed six outfit pointers, HUD rebuild, original controls and no Valor widgets.");
     } else check_surge_wheel();
     stacks[6].hash=stacks[7].hash=0;
     memset(sample,0,sizeof sample); sample[0x1b8]=1;

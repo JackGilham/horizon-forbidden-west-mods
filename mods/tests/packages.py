@@ -92,6 +92,10 @@ def verify(archive_path):
                 ini = ConfigParser(interpolation=None)
                 ini.read_string(archive.read(settings).decode("ascii"))
                 assert ini["Display"].getfloat("ScalePercent") == 100
+                if combined_wheel and version_tuple >= (1, 2, 7):
+                    assert ini["Display"]["OutfitWeaves"] == "Full"
+                    assert ini["Display"]["OutfitSkills"] == "Full"
+                    assert ini["Display"]["ValorSurgeEffects"] == "1"
                 if combined_wheel or version_tuple >= (1, 9, 1):
                     assert ini["Wheels"]["RememberCategory"] == "On"
                 if combined_wheel or version_tuple >= (1, 9, 0):

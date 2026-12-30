@@ -58,6 +58,8 @@ static Object (*skill_settings)(Object), (*upgrade_settings)(Object);
 
 enum { MAX_DIAMONDS = 8, MAX_WEAVES = 6, MAX_SKILLS = 6 };
 enum { WEAVE_UNRATED = -1 };
+enum DetailMode { DETAILS_NONE, DETAILS_ICONS, DETAILS_FULL };
+static enum DetailMode weave_display = DETAILS_FULL, skill_display = DETAILS_FULL;
 typedef struct { int grade; char *name; } Weave;
 typedef struct { ItemId id; int rank; Object icon; char *name; } OutfitSkill;
 typedef struct {
@@ -108,9 +110,11 @@ static void add_skills(OutfitDetails *details, Object levels)
         Object desc = ref_at(stat,0x28);
         if (!desc || at == MAX_SKILLS) continue;
         OutfitSkill *skill = &details->skill[at];
-        skill->name = localized_name_string(ref_at(desc,0x20));
-        if (!skill->name) continue;
-        if (!*skill->name) { release_string(&skill->name); continue; }
+        if (skill_display == DETAILS_FULL) {
+            skill->name = localized_name_string(ref_at(desc,0x20));
+            if (!skill->name) continue;
+            if (!*skill->name) { release_string(&skill->name); continue; }
+        } else if (!ref_at(desc,0x38)) continue;
         memcpy(&skill->id,stat+8,sizeof skill->id);
         skill->rank = rank;
         skill->icon = ref_at(desc,0x38);
@@ -142,8 +146,10 @@ static void read_instance_details(Object item, OutfitDetails *details)
     if (entity) {
         upgrade = component(entity+0xa0,game+0x21e9230);
         if (upgrade) index = (const int *)(upgrade+0x54);
-        Object moddable = component(entity+0xa0,game+0x21e71b0);
-        if (moddable) sockets = moddable+0x50;
+        if (weave_display != DETAILS_NONE) {
+            Object moddable = component(entity+0xa0,game+0x21e71b0);
+            if (moddable) sockets = moddable+0x50;
+        }
     } else {
         int count = *(int *)(item+0x78);
         Object *saved = (Object *)ref_at(item,0x80);
@@ -165,7 +171,7 @@ static void read_instance_details(Object item, OutfitDetails *details)
             details->completed = *index+1;
         }
     }
-    if (!sockets) return;
+    if (weave_display == DETAILS_NONE || !sockets) return;
     int count = *(int *)sockets;
     Object rows = ref_at(sockets,8);
     if (!rows || count <= 0 || count > 1024 || count > *(int *)(sockets+4)) return;
@@ -179,7 +185,7 @@ static void read_instance_details(Object item, OutfitDetails *details)
         if (!res) continue;
         Weave *entry = &details->weave[details->weaves++];
         entry->grade = res[0xd1] <= 6 ? res[0xd1] : WEAVE_UNRATED;
-        if (ref_at(res,0x48))
+        if (weave_display == DETAILS_FULL && ref_at(res,0x48))
             display_name(&entry->name,res,0); /* Inventory expands MOD_NAME and MOD_VALUE. */
     }
 }

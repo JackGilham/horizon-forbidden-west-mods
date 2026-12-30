@@ -1,5 +1,15 @@
-Outfit and Valor Surge Wheel 1.2.2
+Outfit and Valor Surge Wheel 1.2.7
 Horizon Forbidden West Complete Edition for Windows | Steam 1.5.80.0
+
+1.2.7 playtest
+Choose how much detail to show for outfit weaves, outfit skills and
+Valor Surge effects. All three still show everything by default.
+
+1.2.6 playtest
+The outfit arrow now has a curved base that spans the selected sector.
+Valor Surges keep the short weapon wheel pointer. Icons and their
+coloured backgrounds now sit closer to the middle of each slot on both
+wheels. Empty slots have no pointer.
 
 What's new in 1.2.2
 Changing outfits from the wheel now keeps a look you've set with Apply Look.
@@ -51,9 +61,10 @@ straight along the centre of that sector. Only learned surges appear.
 The brush behind each icon and the centre preview uses its tree's colour
 from the Skills menu. The tree name appears below the surge name.
 
-Aim at a surge to preview its name, learned rank and effects. With a keyboard
-you can also hold Shift and tap a weapon-slot key (1–6 by default) repeatedly
-to cycle through learned surges in that tree. Release the wheel to equip the
+Aim at a surge to preview its name, learned rank and effects. The short
+arrow returns to your equipped surge when you stop aiming or move back to
+weapons. To cycle through learned surges in a tree, hold Shift and tap its
+weapon-slot key (1–6 by default) repeatedly. Release the wheel to equip the
 highlighted surge. Releasing on an empty slot or immediately after switching
 categories leaves your equipment alone. To spend Valor, reopen the weapon
 wheel and use the game's Activate control.
@@ -67,8 +78,10 @@ names and empty messages are in English.
 Outfits
 Point at either ring while holding the wheel open. Release
 over an outfit to equip it, or return to the weapon ring to choose a weapon.
-The white arc marks the highlighted sector. The center shows the outfit's
-icon, name and skill-tree class. Each filled diamond is a completed upgrade.
+The arrow follows your preview. When you're not aiming at an outfit, it
+marks the one you're wearing if it's on the current page. The center shows
+the outfit's icon, name and skill-tree class. Each filled diamond is a
+completed upgrade.
 Below the diamonds, the wheel shows the weaves installed in unlocked sockets.
 Each weave appears beside its rarity-colored socket symbol. Long names wrap
 like the weapon wheel's technique names. When the center fills up, the
@@ -108,6 +121,18 @@ Under [Display], set ScalePercent to a value from 50 to 150. The default
 of 100 matches the original size. For example, 125 makes the side wheel
 25% larger. The ring grows to the left or shrinks toward the weapon wheel
 to keep the gap between them. Missing or invalid values use 100.
+
+You can also change these settings independently under [Display].
+
+OutfitWeaves=Full shows installed weaves with their names. Icons only
+puts their coloured icons beside the upgrade diamonds. None hides weaves.
+
+OutfitSkills=Full shows skill icons, names and ranks below the wheel.
+Icons only shows one row of icons. None hides outfit skills.
+
+ValorSurgeEffects=1 shows the description and effect values below the
+Valor Surge wheel. Set it to 0 to hide both. The surge name, class,
+rank and equipped or queued indicators stay visible.
 
 Each input device has a NextPage setting. OutfitModifier controls the keyboard shortcut.
 Set it to Shift for either side, LShift or RShift for a single side, or a

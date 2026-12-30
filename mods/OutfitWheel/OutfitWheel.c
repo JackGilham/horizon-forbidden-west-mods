@@ -106,7 +106,7 @@ static void paint(Object actor)
         hud.hint_key = hint_key;
     }
     if (session.valor) {
-        paint_surges(actor,session.sector,session.pad,prompt_for(&c->focus,session.family,focus));
+        paint_surges(actor,session.focus ? session.sector : -1,session.pad,prompt_for(&c->focus,session.family,focus));
         return;
     }
     paint_selection(&outfits, session.page, session.sector, session.focus, session.pad, session.allowed,
@@ -484,7 +484,7 @@ static void start(void)
     if (!matching_sites(game)) { report("Outfit and Valor Surge Wheel: executable sites differ."); return; }
     load_controls();
     if (!outfits_enabled && !valor_enabled) { report("Both side wheels are disabled."); return; }
-    load_wheel_size();
+    load_wheel_display();
     learned_rank = (void *)(game+0xfff280);
     dynamic_text = (void *)(game+0x14fac30);
     local_player = (void *)(game+0x9164b0);
@@ -536,8 +536,8 @@ static void start(void)
     if (MH_CreateHook(hover,(void *)update_hover,(void **)&stock_hover) == MH_OK) {
         if (MH_CreateHook(action,(void *)dispatch_action,(void **)&stock_action) == MH_OK) {
             if (MH_QueueEnableHook(hover) == MH_OK && MH_QueueEnableHook(action) == MH_OK && MH_ApplyQueued() == MH_OK) {
-                write_mod_status(valor_enabled ? "Outfit and Valor Surge Wheel 1.2.2 ready with Valor Surges." :
-                                                 "Outfit and Valor Surge Wheel 1.2.2 ready with outfits only.",audio_failed);
+                write_mod_status(valor_enabled ? "Outfit and Valor Surge Wheel 1.2.7 playtest ready with Valor Surges." :
+                                                 "Outfit and Valor Surge Wheel 1.2.7 playtest ready with outfits only.",audio_failed);
                 return;
             }
             MH_RemoveHook(action);

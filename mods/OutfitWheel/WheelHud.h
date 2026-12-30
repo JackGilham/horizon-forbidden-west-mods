@@ -1,10 +1,11 @@
 #pragma once
 #include <math.h>
 
-enum { SECTORS = 6, SECTOR_HEIGHT = 102 };
+enum { SECTORS = 6, SECTOR_HEIGHT = 102, ICON_RADIUS = 248 };
 #include "Surges.h"
 static const float outfit_scale = 0.78125f;
 static float wheel_size = 1.0f; /* Relative to the original outfit wheel. */
+static bool show_valor_effects = true;
 /* HUD group 4254 uses these six centres and rotations for the single-ammo
    sectors. All positions are relative to the open weapon wheel's own anchor. */
 static const float sector_x[SECTORS] = {0, 204.4f, 204.4f, 0, -204.4f, -204.4f};
@@ -33,7 +34,7 @@ typedef struct {
     Object weave_divider, skill_divider;
     Object weave_name[MAX_WEAVES], skill_name[MAX_SKILLS], skill_icon[MAX_SKILLS];
     Object base[SECTORS], highlight[SECTORS], icon[SECTORS], fallback[SECTORS];
-    Object arrow[SECTORS], rarity[SECTORS];
+    Object rarity[SECTORS], arrow[SURGE_SLOTS], outfit_arc[SECTORS], active_arrow, active_arc;
     Object switch_hint, surge_icon[SURGE_SLOTS], surge_brush[SURGE_SLOTS], surge_portrait, effects, queued, check[2];
     bool triple, has_valor;
     int preview, queue_slot, hint_key;
@@ -53,7 +54,7 @@ static void release_page_details(void)
         for (int j = 0; j < d->weaves; ++j)
             if (d->weave[j].name) release_string(&d->weave[j].name);
         for (int j = 0; j < d->skills; ++j) {
-            release_string(&d->skill[j].name);
+            if (d->skill[j].name) release_string(&d->skill[j].name);
             if (d->skill[j].icon) release(d->skill[j].icon);
         }
         d->weaves = d->skills = 0;
@@ -71,31 +72,45 @@ static void label(Object element, const char *text)
 
 static const BYTE widget_prefix[15] = {0xb4,0x17,0xf9,0x62,0x61,0xc5,0x4b,0x41,0x90,0xc3,0x83,0xa1,0x5b,0xbd,0x6b};
 
-static void load_wheel_size(void)
+static enum DetailMode read_detail_mode(const wchar_t *key)
+{
+    wchar_t value[32];
+    if (read_setting_text(L"OutfitWheel.ini",L"Display",key,value,ARRAYSIZE(value))) {
+        if (!_wcsicmp(value,L"None")) return DETAILS_NONE;
+        if (!_wcsicmp(value,L"Icons only") || !_wcsicmp(value,L"IconsOnly")) return DETAILS_ICONS;
+    }
+    return DETAILS_FULL;
+}
+
+static void load_wheel_display(void)
 {
     float percent = read_finite_setting(L"OutfitWheel.ini", L"Display", L"ScalePercent", 100);
     wheel_size = percent >= 50 && percent <= 150 ? percent / 100.0f : 1.0f;
+    weave_display = read_detail_mode(L"OutfitWeaves");
+    skill_display = read_detail_mode(L"OutfitSkills");
+    show_valor_effects = read_finite_setting(L"OutfitWheel.ini",L"Display",L"ValorSurgeEffects",1) != 0;
 }
 
-static int scaled_pixels(int size)
+static int scaled_pixels(float size)
 {
     return (int)lroundf(size * wheel_size);
 }
 
 static Object widget(Object group, BYTE id, int type, Object donor, float x, float y,
-                     int width, int height, float rotation, enum WidgetLayout layout)
+                     float width, float height, float rotation, enum WidgetLayout layout)
 {
     return wheel_widget(widget_prefix, group, id, type, donor, x*wheel_size, y*wheel_size,
                         scaled_pixels(width), scaled_pixels(height), rotation, layout);
 }
 
-/* Clockwise from twelve o'clock. Each 60-degree tree has a left,
-   middle and right choice centred at -20, 0 and +20 degrees. */
-static void surge_position(int slot, float *x, float *y)
+/* The painted ring runs from about 198 to 298 in the stock HUD. Its
+   midpoint is farther out than the rectangular sector images' anchors.
+   Outfits use the middle of each three-position sector. */
+static void ring_position(int slot, float radius, float *x, float *y)
 {
     float angle = (slot-1)*(3.14159265f/9);
-    *x = sinf(angle)*236*outfit_scale;
-    *y = -cosf(angle)*236*outfit_scale;
+    *x = sinf(angle)*radius*outfit_scale;
+    *y = -cosf(angle)*radius*outfit_scale;
 }
 
 /* Skills menu 71865, focused skill_category_* cluster brushes in wheel order.
@@ -109,7 +124,52 @@ static const float tree_color[SECTORS][4] = {
     {0.09084171f,0.14995979f,0.20507874f,1}  /* Machine Master #556C7D */
 };
 
-enum { SURGE_ICON_ID = 95, SURGE_BRUSH_ID = 119 };
+enum { OUTFIT_ARC_ID = 29, SURGE_ICON_ID = 95, SURGE_BRUSH_ID = 119, ARROW_ID = SURGE_BRUSH_ID + SURGE_SLOTS };
+
+/* HUDWeaponSelectionLogicResource 20156:15730. SelectionArrow (4254:450)
+   is separate from the six curved sector highlights. Its AutoSize texture
+   is 80 x 17. Use fixed rotations so no live weapon widget is modified. */
+static void attach_arrows(Object group, Object config, Object slots, Object base)
+{
+    Object arrow = ref_at(config,0x298);
+    float radius = *(float *)(config+0x350);
+    if (!arrow || ref_at(arrow,0) != ref_at(base,0) || !ref_at(arrow,0xb8) ||
+        !(radius > 0 && radius < 236)) return;
+    /* Draw the curved base under the unchanged pointer. Stock sectors run
+       counterclockwise and each has its own transform, including a bottom flip. */
+    if (outfits_enabled) {
+        for (int i = 0; i < SECTORS; ++i) {
+            Object arc = ref_at(slots + ((SECTORS-i)%SECTORS)*0xa8,0x40);
+            if (!arc || ref_at(arc,0) != ref_at(base,0) || !ref_at(arc,0xb8)) continue;
+            hud.outfit_arc[i] = widget(group,OUTFIT_ARC_ID+i,IMAGE_TYPE,arc,
+                                       *(float *)(arc+0x40)*outfit_scale,*(float *)(arc+0x44)*outfit_scale,
+                                       170,33,*(float *)(arc+0x98),COPY_IMAGE_FLIPS);
+        }
+    }
+    for (int i = 0; i < SURGE_SLOTS; ++i) {
+        /* Each outfit shares the middle position of a three-surge sector. */
+        if (!hud.has_valor && i%PER_TREE != 1) continue;
+        float x,y;
+        ring_position(i,radius,&x,&y);
+        hud.arrow[i] = widget(group,ARROW_ID+i,IMAGE_TYPE,arrow,x,y,80*outfit_scale,17*outfit_scale,
+                              20.0f*(1-i),COPY_IMAGE_FLIPS);
+    }
+}
+
+static void switch_image(Object *active, Object next)
+{
+    if (*active == next) return;
+    if (*active) visible(*active,false,0);
+    if (next) visible(next,true,0);
+    *active = next;
+}
+
+static void show_arrow(Object arrow, Object arc)
+{
+    /* A category change can keep the same arrowhead but change its base. */
+    switch_image(&hud.active_arc,arrow ? arc : NULL);
+    switch_image(&hud.active_arrow,arrow);
+}
 
 static bool attach_surges(Object group, Object slots, Object name, Object subtitle, Object brush)
 {
@@ -117,7 +177,7 @@ static bool attach_surges(Object group, Object slots, Object name, Object subtit
     if (!triple || !selected || !ref_at(triple,0xb8) || !ref_at(selected,0xb8)) return false;
     for (int i = 0; i < SURGE_SLOTS; ++i) {
         float x,y;
-        surge_position(i,&x,&y);
+        ring_position(i,ICON_RADIUS,&x,&y);
         hud.surge_brush[i] = widget(group,SURGE_BRUSH_ID+i,IMAGE_TYPE,brush,x,y,40,60,0,COPY_IMAGE_FLIPS);
         if (!hud.surge_brush[i]) return false;
         memcpy(hud.surge_brush[i]+0x80,tree_color[i/PER_TREE],sizeof tree_color[0]);
@@ -138,16 +198,19 @@ static bool attach_surges(Object group, Object slots, Object name, Object subtit
     return true;
 }
 
-/* A rebuilt HUD can reuse children from a previous Valor view even if
-   attachment fails before we get their pointers back. */
-static void hide_surge_widgets(Object group)
+/* A rebuilt HUD can reuse arrows and Valor children even if their
+   templates are no longer available. Clear them before the first paint. */
+static void hide_optional_widgets(Object group)
 {
     int count = *(int *)(group+0x48);
     Object *children = (Object *)ref_at(group,0x50);
     if (!children || count > 1024) return;
     for (int i = 0; i < count; ++i) {
         Object cfg = children[i] ? ref_at(children[i],0x28) : NULL;
-        if (cfg && cfg[23] >= SURGE_ICON_ID && cfg[23] < SURGE_BRUSH_ID+SURGE_SLOTS &&
+        if (!cfg) continue;
+        int id = cfg[23];
+        if (((id >= OUTFIT_ARC_ID && id < OUTFIT_ARC_ID+SECTORS) ||
+             (id >= SURGE_ICON_ID && id < ARROW_ID+SURGE_SLOTS)) &&
             !memcmp(cfg+8,widget_prefix,sizeof widget_prefix))
             visible(children[i],false,0);
     }
@@ -192,19 +255,13 @@ static bool attach_hud(Object controller, bool *rebuilt)
     }
     for (int i = 0; i < SECTORS; ++i) {
         float x = sector_x[i]*outfit_scale, y = sector_y[i]*outfit_scale, r = sector_rotation[i];
-        /* Stock slots run counterclockwise. Their inner arrows have individual
-           positions, rotations and UV flips, including a flipped bottom arrow. */
-        Object arrow = ref_at(slots + ((SECTORS-i)%SECTORS)*0xa8,0x40);
-        if (!arrow) return false;
         hud.base[i] = widget(group, 1+i, IMAGE_TYPE, base, x,y,232,SECTOR_HEIGHT,r,COPY_IMAGE_FLIPS);
         hud.highlight[i] = widget(group, 7+i, IMAGE_TYPE, selection, x,y,232,SECTOR_HEIGHT,r,COPY_IMAGE_FLIPS);
-        hud.arrow[i] = widget(group, 29+i, IMAGE_TYPE, arrow, *(float *)(arrow+0x40)*outfit_scale,
-                              *(float *)(arrow+0x44)*outfit_scale,170,33,*(float *)(arrow+0x98),COPY_IMAGE_FLIPS);
+        ring_position(i*PER_TREE+1,ICON_RADIUS,&x,&y);
         hud.rarity[i] = widget(group, 35+i, IMAGE_TYPE, brush, x,y,50,97,0,COPY_IMAGE_FLIPS);
         hud.icon[i] = widget(group, 13+i, IMAGE_TYPE, base, x,y,103,73,0,FIXED_BOX);
         hud.fallback[i] = widget(group, 19+i, TEXT_TYPE, name, x,y,120,40,0,TRUNCATE_TEXT);
-        if (!hud.base[i] || !hud.highlight[i] || !hud.icon[i] || !hud.fallback[i] ||
-            !hud.arrow[i] || !hud.rarity[i]) return false;
+        if (!hud.base[i] || !hud.highlight[i] || !hud.icon[i] || !hud.fallback[i] || !hud.rarity[i]) return false;
     }
     hud.backdrop = widget(group, 53, IMAGE_TYPE, brush, 0,-85,42,70,0,COPY_IMAGE_FLIPS);
     hud.portrait = widget(group, 54, IMAGE_TYPE, base, 0,-85,93,66,0,FIXED_BOX);
@@ -228,11 +285,12 @@ static bool attach_hud(Object controller, bool *rebuilt)
     if (valor_enabled) {
         hud.has_valor = attach_surges(group,slots,name,subtitle,brush);
         if (!hud.has_valor) {
-            hide_surge_widgets(group);
             write_mod_status("\r\nCould not attach Valor widgets to this wheel.",TRUE);
             if (!outfits_enabled) return false;
         }
     }
+    attach_arrows(group,config,slots,base);
+    hide_optional_widgets(group);
     hud.triple = ref_at(ref_at(hud.base[0],0x28),0xb8) != ref_at(base,0xb8) ||
                  ref_at(ref_at(hud.highlight[0],0x28),0xb8) != ref_at(selection,0xb8);
     hud.title_font = *(int *)(hud.title+0x248);
@@ -286,7 +344,7 @@ static void paint_page(const OutfitList *list, const Wardrobe *w, int page)
                 tex = item_icon(item);
                 OutfitDetails *details = &hud.details[i];
                 read_instance_details(item,details);
-                outfit_skills(item_resource(item),details);
+                if (skill_display != DETAILS_NONE) outfit_skills(item_resource(item),details);
                 for (int j = 0; j < details->skills; ++j) {
                     Object icon = details->skill[j].icon;
                     if (icon) InterlockedIncrement((volatile LONG *)(icon+0x18));
@@ -394,6 +452,14 @@ static bool place_footer(DetailCell *cells, int count, int weaves, FooterBounds 
     float width = bounds.right-bounds.left, top = 241, gap = compact ? 6 : 16;
     bool fits = true;
     for (int i = 0; i < count; ) {
+        /* Icon-only skills share one centred row after any long weave names. */
+        if (!cells[i].name) {
+            float size = cells[i].icon_size, step = size + (compact ? 4 : 8);
+            float span = (count-i-1)*step;
+            float x = (bounds.left+bounds.right-span)/2;
+            for (; i < count; ++i, x += step) place(cells[i].icon,x,top+size/2);
+            return fits && span+size <= width && top+size <= bounds.bottom;
+        }
         DetailCell *a = &cells[i++];
         measure_cell(a,width);
         DetailCell *b = i < count && i != weaves ? &cells[i] : NULL;
@@ -436,7 +502,7 @@ static float detail_icon_size(Object icon, float factor)
 static void footer_font(DetailCell *cells, int count, int font)
 {
     for (int i = 0; i < count; ++i) {
-        set_font_size(cells[i].name,font);
+        if (cells[i].name) set_font_size(cells[i].name,font);
         if (cells[i].icon) cells[i].icon_size = detail_icon_size(cells[i].icon,(float)font/hud.category_font);
     }
 }
@@ -466,9 +532,9 @@ static void add_skills_to_footer(const OutfitDetails *d, DetailCell *cells, int 
 {
     for (int i = 0; i < MAX_SKILLS; ++i) {
         Object name = hud.skill_name[i], icon = hud.skill_icon[i];
-        bool has = i < d->skills && name;
-        bool image = has && icon && d->skill[i].icon;
-        if (has) {
+        bool text = i < d->skills && skill_display == DETAILS_FULL && name;
+        bool image = i < d->skills && icon && d->skill[i].icon && (text || skill_display == DETAILS_ICONS);
+        if (text) {
             const OutfitSkill *skill = &d->skill[i];
             char local[256];
             size_t size = strlen(skill->name)+16;
@@ -477,12 +543,13 @@ static void add_skills_to_footer(const OutfitDetails *d, DetailCell *cells, int 
             set_font_size(name,hud.category_font);
             label(name,line ? line : skill->name);
             if (line != local) free(line);
-            cells[(*count)++] = (DetailCell){.name=name,.icon=image ? icon : NULL,
-                .icon_size=image ? detail_icon_size(icon,1) : 0,.gap=4};
         }
+        if (text || image)
+            cells[(*count)++] = (DetailCell){.name=text ? name : NULL,.icon=image ? icon : NULL,
+                .icon_size=image ? detail_icon_size(icon,1) : 0,.gap=4};
         if (image) set_texture(icon,d->skill[i].icon);
         if (icon) visible(icon,image,0);
-        if (name) visible(name,has,0);
+        if (name) visible(name,text,0);
     }
 }
 
@@ -596,24 +663,19 @@ static void detail_label(Object element, const char *text, int natural)
 static void paint_selection(const OutfitList *list, int page, int sector, bool focus,
                             bool pad, bool allowed, const char *focus_label, const char *page_label)
 {
-    int selected = focus ? (sector < 0 ? -1 : page * SECTORS + sector) : list->equipped;
-    if (!focus && selected >= 0 && selected/SECTORS != page) selected = -1;
+    /* A neutral preview points to the equipped outfit on this page without
+       changing the input sector used to confirm a selection on release. */
+    int selected = focus && sector >= 0 ? page * SECTORS + sector : list->equipped;
+    if (selected >= 0 && selected/SECTORS != page) selected = -1;
     bool has = selected >= 0 && selected < list->count;
     for (int i = 0; i < SECTORS; ++i) {
-        /* The stock empty and single-ammo variants use the same two images,
-           colors and flips. A hovered empty sector also gets the inner arrow. */
+        /* Empty sectors still light up under the cursor. */
         bool highlighted = selected == page*SECTORS+i;
         visible(hud.base[i], !highlighted, 0);
         visible(hud.highlight[i], highlighted, 0);
-        visible(hud.arrow[i], highlighted, 0);
-    }
-    /* A neutral stick or the space inside the ring can preview what Aloy is
-       wearing. Only an actual sector can commit on release. */
-    if (!has && sector < 0 && list->equipped >= 0 && list->equipped/SECTORS == page) {
-        selected = list->equipped;
-        has = true;
     }
     int slot = has ? selected%SECTORS : -1;
+    show_arrow(has ? hud.arrow[slot*PER_TREE+1] : NULL,has ? hud.outfit_arc[slot] : NULL);
     bool changed = hud.detail_slot != slot;
     paint_detail_icons(slot);
     const char *title = has ? list->items[selected].name : NULL;

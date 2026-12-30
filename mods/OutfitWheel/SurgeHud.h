@@ -88,6 +88,7 @@ static void surge_preview(Object actor, int slot)
     if (hud.preview == slot) return;
     hud.preview = slot;
     SurgeSlot selected = slot >= 0 ? surges.items[slot] : (SurgeSlot){0};
+    show_arrow(selected.reward ? hud.arrow[slot] : NULL,NULL);
     struct Details title = {0};
     const char *text = surges.learned ? "Valor Surges" : "No learned Valor Surges";
     if (slot >= 0) text = "Not learned";
@@ -106,19 +107,19 @@ static void surge_preview(Object actor, int slot)
         visible(hud.backdrop,selected.reward != NULL,0);
     }
     visible(hud.surge_portrait,selected.reward != NULL,0);
-    bool effects = selected.reward && fit_effects(actor,selected);
+    bool effects = show_valor_effects && selected.reward && fit_effects(actor,selected);
     if (hud.skill_divider) visible(hud.skill_divider,effects,0);
     visible(hud.effects,effects,0);
 }
 
 static void paint_surges(Object actor, int sector, bool pad, const char *focus)
 {
+    /* The pointer follows the preview. Only a real selection can equip on release. */
     int slot = sector >= 0 ? sector : surges.equipped;
     for (int i = 0; i < SECTORS; ++i) {
         bool selected = slot >= 0 && i == slot/PER_TREE;
         visible(hud.base[i],!selected,0);
         visible(hud.highlight[i],selected,0);
-        visible(hud.arrow[i],selected,0);
     }
     for (int i = 0; i < SURGE_SLOTS; ++i) {
         if (!surges.items[i].reward) continue;
@@ -131,7 +132,7 @@ static void paint_surges(Object actor, int sector, bool pad, const char *focus)
     }
     if (surges.equipped >= 0) {
         float x,y;
-        surge_position(surges.equipped,&x,&y);
+        ring_position(surges.equipped,ICON_RADIUS,&x,&y);
         place(hud.check[0],x+11,y+19);
         place(hud.check[1],x+20,y+17);
     }

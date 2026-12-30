@@ -36,11 +36,11 @@ RELEASES = {"UntimedHuntingGrounds": "1.0.0", "RecoverDetachedMachineParts": "1.
             "SmartStashRestock": "1.0.0", "UpgradeShoppingList": "1.5.0",
             "SharpshotRange": "2.1.1", "ExtendedFocus": "1.8.2",
             "ClimbingAssist": "1.0.0", "WeaponTechniquesPerAmmoType": "1.0.0",
-            "OutfitWheel": "1.2.2", "SecondWeaponWheel": "1.1.3",
+            "SecondWeaponWheel": "1.1.3",
             "GhostProgression": "1.0.3", "BetterCrafting": "1.0.2"}
 PLAYTEST_VERSIONS = {"CliffRoutePrototype": "0.2.2",
                      "FluidMeleeCombat": "0.20.0",
-                     "ValorSurgeSwitcher": "0.5.2",
+                     "ValorSurgeSwitcher": "0.5.2", "OutfitWheel": "1.2.7",
                      "PurgewaterSnapmaw": "0.2.7", "ShieldwingGlide": "1.3.0",
                      "FasterMounts": "0.1.0"}
 
