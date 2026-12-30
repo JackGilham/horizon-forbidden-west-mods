@@ -41,15 +41,16 @@ To also build the standalone Arena installer, pass `--standalone-csc` with
 the .NET SDK's Roslyn `csc.dll` and `--framework-refs` with the .NET
 Framework reference assembly directory to `native/package.py`.
 
-## MinHook credit
+## Credits
 
-Tsuda Kageyu and the MinHook contributors developed the hooking library used
-by these mods. Each of their release archives includes `MinHook-LICENSE.txt`.
-[MinHook v1.3.4](https://github.com/TsudaKageyu/minhook/releases/tag/v1.3.4) ·
-[License](https://github.com/TsudaKageyu/minhook/blob/v1.3.4/LICENSE.txt)
+- [MinHook v1.3.4](https://github.com/TsudaKageyu/minhook/releases/tag/v1.3.4) by Tsuda Kageyu and contributors · [License](https://github.com/TsudaKageyu/minhook/blob/v1.3.4/LICENSE.txt)
+- [Odradek](https://github.com/ShadelessFox/odradek) by ShadelessFox and contributors
+
+The following mods use MinHook and include `MinHook-LICENSE.txt` in their ZIPs.
 
 - Climbing Assist
 - Extended Focus
+- Fluid Melee Combat
 - Ghost Progression
 - Increased Weapon Ranges
 - Outfit and Valor Surge Wheel
