@@ -52,9 +52,12 @@ def verify(archive_path):
         outfit_wheel = combined_wheel or title == "Outfit Wheel"
         # The combined release replaces the old wheel in place, including its INI.
         stem = "OutfitWheel" if outfit_wheel else title.replace(" ", "")
+        challenges = title == "Untimed Challenges"
+        if challenges:
+            stem = "UntimedArena"
         crafting = title in ("Faster Crafting", "Better Crafting")
         has_config = (weapon_ranges or outfit_wheel or crafting or title in ("Sharpshot Range", "Shieldwing Glide", "Faster Mounts", "Climbing Assist", "Second Weapon Wheel", "Fluid Melee Combat") or (title == "Extended Focus" and version_tuple >= (1, 1, 0))
-                      or (title == "Valor Surge Switcher" and version_tuple >= (0, 3, 0))
+                      or challenges or (title == "Valor Surge Switcher" and version_tuple >= (0, 3, 0))
                       or (title == "Upgrade Shopping List" and version_tuple >= (1, 4, 0))
                       or (title == "Recover Detached Machine Parts" and version_tuple >= (1, 1, 0)))
         assert len(files) == (2 if has_config else 1)
@@ -68,6 +71,16 @@ def verify(archive_path):
                         "Extended Focus": [b"HighlightSeconds=5"], "Shieldwing Glide": [b"[Shieldwing]", b"Gravity=-1"],
                         "Climbing Assist": [b"[Climbing]", b"UpwardSidewaysMetres=0.40", b"CameraScoreMultiplier=0.75",
                                             b"TargetHoldSeconds=0.15"]}
+            if challenges:
+                ini = ConfigParser(interpolation=None)
+                ini.read_string(archive.read(settings).decode("ascii"))
+                assert ini.sections() == ["Arena", "HuntingGrounds", "MeleePits"]
+                for section in ini.sections():
+                    assert dict(ini[section]) == {"untimed": "On", "hideclock": "On"}
+                assert sorted(archive.namelist()) == sorted([
+                    "plugins/UntimedArena.dll", settings, "README.txt", "fomod/info.xml", "fomod/ModuleConfig.xml"])
+                assert archive.read("README.txt").decode("utf-8").splitlines()[0] == f"{title} {version}"
+                defaults[title] = []
             if outfit_wheel:
                 defaults[title] = [b"OutfitModifier=Shift" if version_tuple >= (0, 1, 1) else b"SwitchWheel=G",
                                    b"NextPage=B", b"SwitchWheel=LeftStick", b"NextPage=RightStick"]
@@ -357,6 +370,10 @@ if __name__ == "__main__":
         sys.path.insert(0, str(root))
         from package import MODS, archive_path
         archives = [archive_path(name) for name in MODS]
+        info = ElementTree.parse(root.parent / "native" / "package" / "fomod" / "info.xml")
+        native_release = root / "release" / f"{info.findtext('Name')}-{info.findtext('Version')}.zip"
+        if native_release.is_file():
+            archives.append(native_release)
     assert archives and __debug__
     for archive_path in archives:
         verify(archive_path)

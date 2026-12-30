@@ -1,4 +1,4 @@
-"""Build the native Arena release and optionally its standalone .NET Framework installer."""
+"""Build Untimed Challenges and optionally the legacy Arena-only installer."""
 
 import argparse
 from pathlib import Path
@@ -9,8 +9,11 @@ from xml.etree import ElementTree
 
 
 def archive(release, files):
-    with tempfile.TemporaryDirectory(prefix="arena-zip-", dir=release.parent) as output:
-        candidate = Path(output) / release.name
+    # On Windows a move from a private temp directory retains its restrictive
+    # permissions. Stage directly beside the final ZIP to inherit the release ACL.
+    with tempfile.NamedTemporaryFile(dir=release.parent, prefix="arena-", suffix=".tmp", delete=False) as output:
+        candidate = Path(output.name)
+    try:
         with zipfile.ZipFile(candidate, "w") as zipped:
             for name, path in files.items():
                 entry = zipfile.ZipInfo(name)
@@ -18,8 +21,10 @@ def archive(release, files):
                 zipped.writestr(entry, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
         with zipfile.ZipFile(candidate) as zipped:
             if zipped.testzip():
-                raise ValueError("Arena ZIP failed its CRC check")
+                raise ValueError(f"{release.name} failed its CRC check")
         candidate.replace(release)
+    finally:
+        candidate.unlink(missing_ok=True)
     print(release)
 
 
@@ -54,7 +59,8 @@ def main():
             str(root / "UntimedArena.c"), str(res),
             "-lbcrypt", "-o", str(dll),
         ], check=True)
-        files = {"plugins/UntimedArena.dll": dll}
+        files = {"plugins/UntimedArena.dll": dll,
+                 "plugins/UntimedArena.ini": root / "package" / "plugins" / "UntimedArena.ini"}
         for name in ("fomod/ModuleConfig.xml", "fomod/info.xml", "README.txt"):
             files[name] = root / "package" / name
         archive(release_folder / f"{title}-{version}.zip", files)
@@ -66,7 +72,7 @@ def main():
                             "/platform:x64", f"/out:{exe}",
                             *(f"/reference:{args.framework_refs / (name + '.dll')}" for name in references),
                             root.parent / "UntimedArena.cs"], check=True)
-            archive(release_folder / f"{title}-1.0.2-Standalone.zip",
+            archive(release_folder / "Untimed Arena Medals-1.0.2-Standalone.zip",
                     {exe.name: exe, "README.txt": root / "standalone-readme.txt"})
 
 

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <fomod>
-  <Name>Untimed Arena Medals</Name>
-  <Version>1.1.1</Version>
-  <Description>Earn the Arena rewards for winning at any finish time and hide the in-fight clock.</Description>
+  <Name>Untimed Challenges</Name>
+  <Version>1.2.0</Version>
+  <Description>Earn Arena medals and Full Stripes at your own pace and remove Melee Pit time limits. Configure timing and clock visibility separately for each activity.</Description>
 </fomod>

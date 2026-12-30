@@ -5,8 +5,11 @@
 #include <windows.h>
 #include <bcrypt.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <wchar.h>
+#include "../mods/FloatSetting.h"
+#include "../mods/UntimedHuntingGrounds/Scoring.h"
 
 /* DecimaLoader's five x64 callback slots, in the order used by Loader.h. */
 struct GameType;
@@ -18,7 +21,7 @@ struct LoaderCallbacks {
     void (*after_all_types)(void);
 };
 _Static_assert(sizeof(void *) == 8 && sizeof(struct LoaderCallbacks) == 40,
-               "Untimed Arena Medals requires the Windows x64 loader ABI");
+               "Untimed Challenges requires the Windows x64 loader ABI");
 
 enum FileState { STOCK, STANDALONE_INSTALLED, UNSUPPORTED, READ_ERROR };
 
@@ -83,8 +86,177 @@ static BOOL restore_protection(void *address, SIZE_T size, DWORD protection)
     return VirtualProtect(address, size, protection, &previous);
 }
 
+enum Category { ARENA, HUNTING, PITS, CATEGORY_COUNT };
+typedef struct { BOOL untimed, hide_clock; } Options;
+
+static BOOL read_switch(const wchar_t *section, const wchar_t *key)
+{
+    wchar_t value[32];
+    if (!read_setting_text(L"UntimedArena.ini", section, key, value, ARRAYSIZE(value)))
+        return TRUE;
+    return lstrcmpiW(value, L"Off") && lstrcmpiW(value, L"False") && wcscmp(value, L"0");
+}
+
+static Options read_options(enum Category category)
+{
+    static const wchar_t *const sections[] = {L"Arena", L"HuntingGrounds", L"MeleePits"};
+    const wchar_t *section = sections[category];
+    return (Options){read_switch(section, L"Untimed"), read_switch(section, L"HideClock")};
+}
+
+typedef struct {
+    BYTE *address;
+    size_t size;
+    uintptr_t original, replacement;
+    DWORD protection;
+} Change;
+
+static BOOL exchange(Change *change, BOOL undo)
+{
+    BYTE *p = change->address;
+    uintptr_t from = undo ? change->replacement : change->original;
+    uintptr_t to = undo ? change->original : change->replacement;
+    switch (change->size) {
+    case 1: return __sync_val_compare_and_swap(p, (BYTE)from, (BYTE)to) == (BYTE)from;
+    case 2: return InterlockedCompareExchange16((SHORT *)p, (SHORT)to, (SHORT)from) == (SHORT)from;
+    case 4: return InterlockedCompareExchange((LONG *)p, (LONG)to, (LONG)from) == (LONG)from;
+    case 8: return InterlockedCompareExchangePointer((void *volatile *)p, (void *)to, (void *)from) == (void *)from;
+    default: return FALSE;
+    }
+}
+
+enum Result { DISABLED, ACTIVE, CONFLICT, FAILED, RESTART };
+
+/* All changes for one activity succeed together. In particular, never hide
+   a clock after failing to remove a requested deadline. Only clock slots
+   are pointers. The other sites belong to the executable code section. */
+static enum Result apply_changes(Change *changes, size_t count)
+{
+    if (!count)
+        return DISABLED;
+    for (size_t i = 0; i < count; ++i) {
+        Change *c = &changes[i];
+        if (memcmp(c->address, &c->original, c->size))
+            return CONFLICT;
+    }
+
+    size_t writable = 0, applied = 0;
+    enum Result result = FAILED;
+    while (writable < count) {
+        Change *c = &changes[writable];
+        DWORD access = c->size == sizeof(void *) ? PAGE_READWRITE : PAGE_EXECUTE_READWRITE | PAGE_TARGETS_NO_UPDATE;
+        if (!VirtualProtect(c->address, c->size, access, &c->protection))
+            goto restore;
+        ++writable;
+    }
+    while (applied < count) {
+        Change *c = &changes[applied];
+        if (!exchange(c, FALSE)) {
+            result = CONFLICT;
+            goto rollback;
+        }
+        ++applied;
+        if (c->size != sizeof(void *) && !FlushInstructionCache(GetCurrentProcess(), c->address, c->size))
+            goto rollback;
+    }
+    result = ACTIVE;
+    goto restore;
+
+rollback:
+    while (applied) {
+        Change *c = &changes[--applied];
+        if (!exchange(c, TRUE) ||
+            (c->size != sizeof(void *) && !FlushInstructionCache(GetCurrentProcess(), c->address, c->size)))
+            result = RESTART;
+    }
+restore:
+    /* The two Hunting Grounds changes share a page. Restore in reverse order. */
+    while (writable) {
+        Change *c = &changes[--writable];
+        DWORD protection = c->protection;
+        if (protection & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))
+            protection |= PAGE_TARGETS_NO_UPDATE;
+        if (!restore_protection(c->address, c->size, protection))
+            result = RESTART;
+    }
+    return result;
+}
+
+#define MATCH(rva, bytes) (!memcmp(game + (rva), (bytes), sizeof(bytes) - 1))
+#define POINTS_TO(rva, target) (*(BYTE **)(game + (rva)) == game + (target))
+
 /* All offsets below belong to the Steam 1.5.80.0 main executable. */
-static const char *apply_arena_rules(BYTE *game)
+static enum Result apply_category(BYTE *game, enum Category category, Options options)
+{
+    Change changes[3];
+    size_t count = 0;
+    if (options.untimed) {
+        switch (category) {
+        case ARENA:
+            /* Keep success, unclaimed reward, reward existence and real finish time. */
+            if (!POINTS_TO(0x190fcf0, 0xe60140) ||
+                !MATCH(0xe60196, "\x80\xfb\x03\x75\x63") ||
+                !MATCH(0xe601a4, "\x80\x79\x44\x00\x75\x2b") ||
+                !MATCH(0xe601b5, "\x48\x85\xd2\x74\x1b") ||
+                !MATCH(0xe601c3, "\xe8\x48\xa7\xff\xff\xc5\xf8\x2f\xc6") ||
+                !MATCH(0xe601ce, "\xc6\x87\x0f\x01\x00\x00\x01"))
+                return CONFLICT;
+            changes[count++] = (Change){game + 0xe601cc, 2, 0x0772, 0x9090, 0};
+            break;
+        case HUNTING:
+            /* The bronze cutoff can stop a running trial before it reaches
+               scoring. Take the existing no-limit path, then award Full Stripes
+               only in the normal success path. The older Stripes DLL may have
+               already changed the gold branch. Never undo its change. */
+            if (!POINTS_TO(0x19115f8, 0xe63b50) ||
+                !MATCH(0xe63cca, "\x80\xbb\x80\x00\x00\x00\x02\x75\x2e\x8b\x93\xa8\x00\x00\x00\x85\xd2") ||
+                !MATCH(0xe63cdc, "\x24\x48\x8b\xcb\xe8\x9b\x0b\x00\x00") ||
+                !MATCH(0xe63ced, "\xc5\xf8\x2f\xc1\x76\x0e\x48\x8b\x03\xb2\x01\x48\x83\xc4\x30\x5b\x48\xff\x60\x38") ||
+                !matches_hunting_scoring(game))
+                return CONFLICT;
+            changes[count++] = (Change){game + 0xe63cdb, 1, 0x7e, 0xeb, 0};
+            if (game[GOLD_DISTANCE] != 0)
+                changes[count++] = (Change){game + GOLD_DISTANCE, 1, LATE_FINISH, 0, 0};
+            break;
+        case PITS:
+            /* Only running state 5 tests the adjusted time limit and calls
+               Stop(1). States 4 and 6 already use the common update tail. */
+            if (!POINTS_TO(0x1911858, 0xe621c0) || !POINTS_TO(0x1911878, 0xe62550) ||
+                !MATCH(0xe621e1, "\x8b\x94\x81\xe4\x23\xe6\x00\x48\x03\xd1\xff\xe2") ||
+                !MATCH(0xe622a4, "\xe8\x67\x86\xff\xff\xc5\xf0\x57\xc9\xc5\xf8\x2f\xc1\x0f\x86\x05\x01\x00\x00") ||
+                !MATCH(0xe622eb, "\x0f\x86\xcb\x00\x00\x00\x48\x8b\x06\xb2\x01\xff\x50\x38") ||
+                !MATCH(0xe623bc, "\x80\xbe\x83\x00\x00\x00\x00\x74\x19") ||
+                !MATCH(0xe623f4, "\xbc\x23\xe6\x00") || !MATCH(0xe623fc, "\xbc\x23\xe6\x00"))
+                return CONFLICT;
+            changes[count++] = (Change){game + 0xe623f8, 4, 0xe62291, 0xe623bc, 0};
+            break;
+        default:
+            return CONFLICT;
+        }
+    }
+    if (options.hide_clock) {
+        /* Each challenge has its own HUD predicate at vtable + 0x80.
+           Use the base class's false predicate without changing any timer. */
+        static const struct { DWORD slot, before, predicate, after; } clocks[] = {
+            {0x190fd38, 0xe61900, 0x4fae0,  0xe61930},
+            {0x1911660, 0x503c0,  0x4fae0,  0xe64040},
+            {0x19118c0, 0x503c0,  0xe61b10, 0xe62ef0},
+        };
+        DWORD slot = clocks[category].slot;
+        if (!POINTS_TO(0x190f6e8, 0x503c0) || !MATCH(0x503c0, "\x32\xc0\xc3") ||
+            !POINTS_TO(slot - 8, clocks[category].before) || !POINTS_TO(slot + 8, clocks[category].after) ||
+            (category == PITS ? !MATCH(0xe61b10, "\x0f\xb6\x81\x07\x01\x00\x00\xc3") : !MATCH(0x4fae0, "\xb0\x01\xc3")))
+            return CONFLICT;
+        changes[count++] = (Change){game + slot, sizeof(void *), (uintptr_t)(game + clocks[category].predicate),
+                                    (uintptr_t)(game + 0x503c0), 0};
+    }
+    return apply_changes(changes, count);
+}
+
+#undef MATCH
+#undef POINTS_TO
+
+static const char *apply_challenge_rules(BYTE *game)
 {
     const IMAGE_DOS_HEADER *dos = (const IMAGE_DOS_HEADER *)game;
     if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew < (LONG)sizeof *dos || dos->e_lfanew > 0x800)
@@ -95,63 +267,19 @@ static const char *apply_arena_rules(BYTE *game)
         pe->FileHeader.TimeDateStamp != 0x667b1777 || pe->OptionalHeader.SizeOfImage != 0x949f000)
         return "Unrecognized game build.";
 
-    /* Winning, owning an unclaimed reward and recording the real finish time are
-       separate game rules. Only the branch on elapsed time is removed. */
-    static const BYTE compare_time[] = {0xe8,0x48,0xa7,0xff,0xff,0xc5,0xf8,0x2f,0xc6};
-    static const BYTE mark_reward_due[] = {0xc6,0x87,0x0f,0x01,0x00,0x00,0x01};
-    volatile SHORT *reward_branch = (volatile SHORT *)(game + 0xe601cc);
-    const SHORT original_branch = 0x0772;
-    const SHORT untimed_branch = (SHORT)0x9090;
-
-    /* Only the CombatArenaChallengeInstance clock predicate changes. Reuse the
-       game's own false predicate, as also used by the base challenge class. */
-    void *volatile *arena_clock = (void *volatile *)(game + 0x190fd38);
-    void *show_clock = game + 0x4fae0;
-    void *hide_clock = game + 0x503c0;
-    if (memcmp(game + 0xe601c3, compare_time, sizeof compare_time) ||
-        memcmp(game + 0xe601ce, mark_reward_due, sizeof mark_reward_due) ||
-        memcmp(show_clock, "\xb0\x01\xc3", 3) || memcmp(hide_clock, "\x32\xc0\xc3", 3) ||
-        *(void **)(game + 0x190f6e8) != hide_clock ||
-        *(void **)(game + 0x190fd30) != game + 0xe61900 ||
-        *(void **)(game + 0x190fd40) != game + 0xe61930)
-        return "The game has different Arena code. Plug-in skipped.";
-    if (*reward_branch == untimed_branch && *arena_clock == hide_clock)
-        return "Both Arena changes are already active.";
-    if (*reward_branch != original_branch || *arena_clock != show_clock)
-        return "Another change overlaps the Arena rules. Plug-in skipped.";
-
-    DWORD reward_protection, clock_protection;
-    if (!VirtualProtect((void *)arena_clock, sizeof *arena_clock, PAGE_READWRITE, &clock_protection))
-        return "Could not access the Arena clock rule.";
-    const char *status = "Could not access the Arena reward rule.";
-    if (VirtualProtect((void *)reward_branch, sizeof *reward_branch,
-                       PAGE_EXECUTE_READWRITE | PAGE_TARGETS_NO_UPDATE, &reward_protection)) {
-        status = "The Arena clock rule changed during startup. Plug-in skipped.";
-        if (InterlockedCompareExchangePointer(arena_clock, hide_clock, show_clock) == show_clock) {
-            status = "The Arena reward rule changed during startup. Plug-in skipped.";
-            if (InterlockedCompareExchange16(reward_branch, untimed_branch, original_branch) == original_branch) {
-                if (FlushInstructionCache(GetCurrentProcess(), (const void *)reward_branch, sizeof *reward_branch)) {
-                    status = "Arena completion rewards and hidden in-fight clock enabled.";
-                    goto restore_reward;
-                }
-                status = "Could not synchronize the Arena reward rule. Plug-in skipped.";
-                if (InterlockedCompareExchange16(reward_branch, original_branch, untimed_branch) != untimed_branch ||
-                    !FlushInstructionCache(GetCurrentProcess(), (const void *)reward_branch, sizeof *reward_branch))
-                    status = "Could not fully restore the Arena reward rule. Restart the game.";
-            }
-            if (InterlockedCompareExchangePointer(arena_clock, show_clock, hide_clock) != hide_clock)
-                status = "The Arena clock rule changed during recovery. Restart the game.";
-        }
-restore_reward:
-        /* Preserve the existing control-flow guard targets on executable pages. */
-        if (reward_protection & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))
-            reward_protection |= PAGE_TARGETS_NO_UPDATE;
-        if (!restore_protection((void *)reward_branch, sizeof *reward_branch, reward_protection))
-            status = "Windows could not restore the Arena reward page protection. Restart the game.";
+    static const char *const labels[] = {"Arena", "Hunting Grounds", "Melee Pits"};
+    static const char *const statuses[] = {"disabled", "active", "skipped (overlap)", "failed", "restart required"};
+    for (enum Category category = ARENA; category < CATEGORY_COUNT; ++category) {
+        Options options = read_options(category);
+        enum Result result = apply_category(game, category, options);
+        char line[160];
+        snprintf(line, sizeof line, "[Untimed Challenges] %s | Untimed=%d HideClock=%d | %s\n",
+                 labels[category], options.untimed, options.hide_clock, statuses[result]);
+        OutputDebugStringA(line);
+        if (result == RESTART)
+            return "Could not fully restore game memory. Restart the game.";
     }
-    if (!restore_protection((void *)arena_clock, sizeof *arena_clock, clock_protection))
-        status = "Windows could not restore the Arena clock page protection. Restart the game.";
-    return status;
+    return "Finished checking challenge settings.";
 }
 
 static const char *start_in_game(const wchar_t *path, BYTE *game)
@@ -161,7 +289,7 @@ static const char *start_in_game(const wchar_t *path, BYTE *game)
         return "This plug-in requires Horizon Forbidden West.";
     switch (identify_game_file(path)) {
     case STOCK:
-        return apply_arena_rules(game);
+        return apply_challenge_rules(game);
     case STANDALONE_INSTALLED:
         return "The standalone patch is installed. Close the game and use the old installer to remove it.";
     case UNSUPPORTED:
@@ -180,7 +308,7 @@ static void on_win_main(void)
     const char *status = "Could not identify the running game.";
     if (game && length && length < sizeof path / sizeof *path)
         status = start_in_game(path, game);
-    OutputDebugStringA("[Untimed Arena Medals] ");
+    OutputDebugStringA("[Untimed Challenges] ");
     OutputDebugStringA(status);
     OutputDebugStringA("\n");
 }

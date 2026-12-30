@@ -1,30 +1,51 @@
-[b]Untimed Arena Medals[/b]
+[b]Untimed Challenges[/b]
 
-Win an Arena challenge and collect its usual rewards, even if you finish after the target time. The clock is hidden during the fight, and the game still records how long you took. Rewards you have already collected stay claimed.
+Formerly Untimed Arena Medals. You can now take your time in the Hunting Grounds and Melee Pits as well as the Arena.
 
-[b]Requirements[/b]
+[b]Arena[/b]
+Win the fight and you'll get any Arena medals you haven't already earned, even if you go over the target time. The game still records your actual finish time.
 
-• Horizon Forbidden West Complete Edition with the original Steam 1.5.80.0 executable.
-• One compatible loader. For a new setup, use [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223?tab=files]Native Loader 1.1[/url] by ewanhowell5195. If you already use [url=https://github.com/Fexty12573/DecimaLoader/releases/tag/1.0.0]DecimaLoader 1.0.0[/url] by Fexty12573, you can keep it.
+[b]Hunting Grounds[/b]
+Finish the trial objectives and you'll get Full Stripes. You can carry on even after the Quarter Stripes time runs out.
 
-[b]Install[/b]
+[b]Melee Pits[/b]
+Take as long as you need to get the combo right or beat the Pit Master. You'll still need to do the moves in the right order.
 
-1. Exit the game. In Steam, right-click Horizon Forbidden West and choose Manage > Browse local files. This opens the folder containing HorizonForbiddenWest.exe.
-2. If you used the standalone UntimedArena.exe installer, run it again and confirm removal. If it offers to install the mod, choose No. The plug-in runs in memory and keeps the original signed game executable intact.
-3. If you need a loader, download the main file named “Native Loader”. Copy winmm.dll from its ZIP into the game folder beside HorizonForbiddenWest.exe.
+[b]Configuration[/b]
 
-[b]Manual[/b]
-Choose “Manual download” for Untimed Arena Medals. Open the ZIP and copy its plugins folder into the game folder. The installed file should be Horizon Forbidden West Complete Edition\plugins\UntimedArena.dll. Start the game normally.
+Edit [b]plugins\UntimedArena.ini[/b] and restart the game. Arena, HuntingGrounds and MeleePits each have two settings. All six are On by default.
 
-[b]Vortex[/b]
-Manage the game in Vortex with [url=https://www.nexusmods.com/site/mods/844]ChemBoy1’s Horizon Forbidden West Complete Edition extension[/url]. Choose “Mod manager download” on the Files tab, or use “Install From File” in Vortex if you already have the ZIP. Install and enable Untimed Arena Medals, choose “Deploy Mods”, then start the game.
+[b]Untimed=On[/b] removes the time requirement for that activity.
+[b]HideClock=On[/b] hides the clock during the challenge.
 
-If you use the older DecimaLoader with Vortex, create the game’s plugins folder if needed and copy the ZIP’s README.txt there by hand once. That keeps the folder available when you disable your last plug-in.
+Want to see how long a trial takes without losing out on Full Stripes? Set HideClock to Off under HuntingGrounds and leave Untimed on.
+
+Set both to Off to play that activity as usual. If you only turn Untimed off, the time limit will still apply with the clock hidden.
+
+[b]Upgrading[/b]
+
+Replace Untimed Arena Medals with this version. I've kept the same DLL name so you can copy it straight over the old one.
+
+If you use [b]Untimed Hunting Ground Stripes[/b], disable it in Vortex and deploy, or remove plugins\UntimedHuntingGrounds.dll for a manual install. Leaving it enabled means you can still get Full Stripes with Untimed switched off here.
+
+If you used the old standalone UntimedArena.exe installer, run it again and confirm removal first. If it offers to install the mod, choose No.
+
+[b]Requirements and installation[/b]
+
+Horizon Forbidden West Complete Edition on Steam, original build 1.5.80.0. Close the game and install [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223?tab=files]Native Loader[/url] with winmm.dll next to HorizonForbiddenWest.exe. If you already use [url=https://github.com/Fexty12573/DecimaLoader/releases/tag/1.0.0]DecimaLoader 1.0.0[/url] you can keep it.
+
+[b]Vortex[/b] - Install the ZIP with [url=https://www.nexusmods.com/site/mods/844]ChemBoy1's game extension[/url], enable Untimed Challenges and deploy.
+[b]Manual[/b] - Copy the plugins folder from the ZIP into the folder containing HorizonForbiddenWest.exe. You should have both UntimedArena.dll and UntimedArena.ini in plugins.
+
+If you use the older DecimaLoader with Vortex, copy the ZIP's README.txt into plugins by hand once. This keeps the folder in place when you disable your last plug-in.
 
 [b]Uninstall[/b]
 
-Exit the game. For a manual install, delete plugins\UntimedArena.dll. To disable it temporarily, rename it to UntimedArena.dll.off and restore the original name when you want to enable it again. In Vortex, disable or remove Untimed Arena Medals and deploy. Changes take effect the next time you start the game.
+Close the game. Disable Untimed Challenges in Vortex and deploy, or remove UntimedArena.dll and UntimedArena.ini from plugins. You keep any rewards you've earned.
 
 [b]Credits[/b]
 
-I chose how the Arena rewards and clock should work. OpenAI Codex wrote the plug-in and drafted this description and the installation instructions.
+Me and Codex
+[url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] by ewanhowell5195
+[url=https://github.com/Fexty12573/DecimaLoader]DecimaLoader[/url] by Fexty12573
+[url=https://github.com/ShadelessFox/odradek]Odradek[/url] by ShadelessFox and contributors

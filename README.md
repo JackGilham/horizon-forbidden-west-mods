@@ -16,7 +16,7 @@ Each mod has its own installation and configuration instructions.
 | Second Weapon Wheel | [Controls and Inventory setup](mods/SecondWeaponWheel/README.txt) |
 | Shieldwing Glide (playtest) | [Glider settings](mods/ShieldwingGlide/README.txt) |
 | Smart Stash Restock | [README](mods/SmartStashRestock/README.txt) |
-| Untimed Arena Medals | [Native plug-in](native/package/README.txt) and [standalone installer](native/standalone-readme.txt) |
+| Untimed Challenges | [Arena, Hunting Grounds and Melee Pit settings](native/package/README.txt) and [legacy Arena installer](native/standalone-readme.txt) |
 | Untimed Hunting Ground Stripes | [README](mods/UntimedHuntingGrounds/README.txt) |
 | Upgrade Shopping List | [README](mods/UpgradeShoppingList/README.txt) |
 | Weapon Techniques per Ammo Type | [README](mods/WeaponTechniquesPerAmmoType/README.txt) |
