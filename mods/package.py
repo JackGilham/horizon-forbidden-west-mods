@@ -175,8 +175,10 @@ def main():
                 content["Coastal playtest map.png"] = (ROOT / name / "Coastal playtest map.png").read_bytes()
             if settings.is_file():
                 content["plugins/" + settings.name] = settings.read_bytes()
-            with tempfile.TemporaryDirectory(dir=filename.parent) as staging:
-                candidate = Path(staging) / filename.name
+            # Create the archive beside its destination so Windows inherits the folder permissions.
+            with tempfile.NamedTemporaryFile(dir=filename.parent, prefix=name+"-", suffix=".tmp", delete=False) as output:
+                candidate = Path(output.name)
+            try:
                 with zipfile.ZipFile(candidate, "w") as archive:
                     for item, data in content.items():
                         entry = zipfile.ZipInfo(item)
@@ -186,6 +188,8 @@ def main():
                     if archive.testzip():
                         raise ValueError("Release ZIP failed its CRC check")
                 candidate.replace(filename)
+            finally:
+                candidate.unlink(missing_ok=True)
             print(filename, flush=True)
 
 
