@@ -1,5 +1,5 @@
-Ghost Progression 1.0.1
-Horizon Forbidden West Complete Edition for Windows | Steam build 1.5.80.0
+Ghost Progression 1.0.3
+Horizon Forbidden West Complete Edition for Windows | Native Loader 1.1
 
 Makes leveling up useful again after 60. Every level past 60 takes 100,000 XP
 and earns one Ghost Point to spend on permanent stat upgrades. A character who
@@ -9,7 +9,7 @@ character starts with ten. You can browse the upgrades before level 61.
 Opening Ghost Levels
 
 Open the Notebook and choose Skills. On the screen with the six skill trees,
-choose Ghost Levels in the button legend. Click the prompt with the mouse,
+look for Ghost Levels at the bottom right. Click the prompt with the mouse,
 press V on a keyboard, or press the right stick on a controller.
 
 Spending and refunding points
@@ -61,8 +61,16 @@ The new menu text is in English.
 
 Installation
 
-1. Close the game. In Steam, choose Manage > Browse local files to open the
-   folder containing HorizonForbiddenWest.exe.
+Version 1.0.3 addresses a startup conflict with Ammo Swap. If you use
+Ammo Swap, leave it installed in its usual nativemods\HFWAmmoSwap folder.
+Ghost Progression still goes in plugins. Neither mod needs a new save.
+
+Ghost Progression now checks the game functions it needs at startup, so a
+different executable can work if those functions are compatible. Steam
+1.5.80.0 is the reference build. Other builds are unverified.
+
+1. Close the game and open the folder containing HorizonForbiddenWest.exe.
+   In Steam, choose Manage > Browse local files.
 2. Install Native Loader once. Place winmm.dll beside the game executable.
    https://www.nexusmods.com/horizonforbiddenwest/mods/223
 3. In Vortex, install this ZIP, enable Ghost Progression and choose Deploy
@@ -77,8 +85,12 @@ Refund your Ghost Points and make a manual save. Then close the game, disable
 or remove Ghost Progression in Vortex, and deploy. For a manual installation,
 remove GhostProgression.dll from plugins.
 
-If Ghost Levels is missing or shows plain panels, open
-%TEMP%/GhostProgression.log to see what the mod found.
+Troubleshooting
+
+If Ghost Levels is missing, open the Skills overview, then press Windows + R
+and enter %TEMP%\GhostProgression.log. Include the contents of the latest
+log, your store and your game version when reporting a problem. If the file
+is missing or out of date, check Native Loader and plugins\GhostProgression.dll.
 
 Credits
 

@@ -9,6 +9,8 @@ GhostObject ghost_image;
 static BYTE actor[8], tag[0x400], menu[0x100];
 static unsigned picker_opens;
 static bool picker_available = true;
+static bool reset_bound;
+bool ghost_reset_ready(GhostObject owner) { assert(owner == tag); return reset_bound; }
 bool ghost_open_picker(GhostObject owner, GhostObject overview_tag)
 {
     assert(owner == menu && overview_tag == tag);
@@ -207,6 +209,16 @@ static void test_menu(void)
     stock_reset_availability = stock_gate;
     RefArray *events = (RefArray *)(tag + 0xc0);
 
+    /* A missing reset confirmation leaves the original controls intact. */
+    register_page(&overview, 0x18420b8);
+    assert(events->count == overview.count && !made);
+    close_menu(events);
+    register_page(&detail, 0x19be6e8);
+    assert(ghost_ref(gates[0], 0) == ghost_image + 0x183c098);
+    assert(ghost_ref(label, 0) == ghost_image + 0x183d6e8);
+    close_menu(events);
+    reset_bound = true;
+
     /* A different command in the final slot must still receive stock input. */
     accept[8] ^= 1;
     register_page(&overview, 0x18420b8);
@@ -266,6 +278,10 @@ static void test_menu(void)
     ranks[GHOST_HEALTH] = 1;
     reset_available(gates[0], NULL, tag, NULL, data);
     assert(data[4]);
+    reset_bound = false;
+    reset_available(gates[0], NULL, tag, NULL, data);
+    assert(!data[4]);
+    reset_bound = true;
     ranks[GHOST_HEALTH] = 0;
     reset_available(gates[0], NULL, tag, NULL, data);
     assert(!data[4]);

@@ -27,6 +27,21 @@ static void put(GhostObject obj, unsigned offset, GhostObject value)
 }
 
 bool ghost_active(void) { return armed; }
+static bool can_bind = true;
+static int bind_calls, bind_logs;
+bool ghost_check_reset(GhostObject resource, bool install)
+{
+    if (!install) return resource[0x40] != 0;
+    assert(resource == page_res);
+    ++bind_calls;
+    resource[0x40] = can_bind;
+    return can_bind;
+}
+void ghost_menu_log(const char *line)
+{
+    assert(strstr(line, "Reset Skills"));
+    ++bind_logs;
+}
 
 const BYTE ghost_picker_grid_id[16] = {0x10,0x30,0x50,0x70,1,2,3,4,5,6,7,8,9,1,0,1};
 static const BYTE fixture_shell_id[16] = {0x21,0x43,0x65,0x87,3,4,5,6,7,8,5,3,6,5,6,7};
@@ -84,6 +99,7 @@ static GhostObject build_tag(GhostObject resource, GhostObject owner)
         }
         return result_panel;
     }
+    if (resource == page_res && armed) assert(ghost_reset_ready(NULL) == can_bind);
     ++page_calls;
     return result_page;
 }
@@ -263,6 +279,7 @@ static void test_host(Factory factory)
     assert(factory(page_res, menu) == page && appends == 1 && panel_calls == 3);
     assert(content_calls == 4 && page_calls == 10);
     assert(*(LONG *)(action_res + 0x18) == 1 && *(LONG *)(panel_res + 0x18) == 1);
+    assert(bind_calls == 7 && bind_logs == 1);
 }
 
 static void test_modal(void)
@@ -337,7 +354,13 @@ int main(void)
     result_page = page;
     result_panel = panel;
     result_focus = grid_tag;
+    can_bind = false;
+    assert(factory(page_res, menu) == page && !ghost_reset_ready(overview) && appends == 1);
+    assert(ghost_reset_ready(first->overview));
+    assert(factory(page_res, menu) == page && bind_logs == 2 && content_calls == 4);
+    can_bind = true;
     assert(factory(page_res, menu) == page && appends == 2 && content_calls == 5);
+    assert(ghost_reset_ready(overview) && bind_logs == 3);
     assert(factory(page_res, menu) == page && appends == 2 && content_calls == 5);
     assert(ghost_ref(first->panel, 0x50) == first->panel_res && ghost_ref(panel, 0x50) == panel_res);
     assert(*(LONG *)(first->panel_res + 0x18) == 1 && *(LONG *)(panel_res + 0x18) == 1);

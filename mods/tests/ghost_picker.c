@@ -33,8 +33,12 @@ bool ghost_change(GhostObject actor, int stat, int delta, int rank, int before, 
     return true;
 }
 
-static const char *last_log;
-void ghost_menu_log(const char *line) { last_log = line; }
+static char last_log[128];
+void ghost_menu_log(const char *line)
+{
+    assert(strlen(line) < sizeof last_log);
+    strcpy(last_log, line);
+}
 
 /* One Notebook's worth of stock art. Its memory becomes inaccessible once the
    Notebook closes, so any use of a borrowed pointer after that faults. */
@@ -437,7 +441,7 @@ static void test_layout(void)
     }
     printf("The page uses %d resources.\n", attempts);
     fail_at = -1;
-    assert(shell && !last_log);
+    assert(shell && !last_log[0]);
     GhostObject grid = check_page(shell, back), body = body_of(shell);
 
     /* Notebook hotkeys can dismiss a menu between queuing and handling input. */
@@ -543,7 +547,7 @@ static void test_layout(void)
     donor = NULL;
     GhostObject plain = ghost_picker_content(NULL, back);
     check_page(plain, back);
-    assert(last_log && strstr(last_log, "found 0 of"));
+    assert(strstr(last_log, "found 0 of"));
     drop(plain);
     drop(back);
     assert(!live && shaders);

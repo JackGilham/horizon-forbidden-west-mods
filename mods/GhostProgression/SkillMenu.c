@@ -61,7 +61,7 @@ void ghost_append_text(GhostObject out, const char *label)
 static BYTE reset_label(GhostObject self, GhostObject menu, GhostObject tag, GhostObject data, GhostObject out)
 {
     BYTE result = stock_reset_text(self, menu, tag, data, out);
-    if (result && ghost_active() && out && *(int *)out == 4) {
+    if (result && ghost_active() && out && *(int *)out == 4 && ghost_reset_ready(tag)) {
         int spent = allocated_points();
         if (spent) {
             char suffix[64];
@@ -75,7 +75,7 @@ static BYTE reset_label(GhostObject self, GhostObject menu, GhostObject tag, Gho
 static BYTE reset_available(GhostObject self, GhostObject menu, GhostObject tag, GhostObject data, GhostObject out)
 {
     BYTE result = stock_reset_availability(self, menu, tag, data, out);
-    if (result && ghost_active() && out && *(int *)out == 1 && !out[4] && allocated_points()) {
+    if (result && ghost_active() && out && *(int *)out == 1 && !out[4] && ghost_reset_ready(tag) && allocated_points()) {
         out[4] = 1;
         return 1;
     }
@@ -203,7 +203,7 @@ static void register_skill_event(GhostObject map, GhostObject *entry, GhostObjec
     if (resource && entry && *entry) {
         bool overview = overview_tag(tag);
         bool graph = ghost_ref(tag, 0) == ghost_image + 0x19be6e8 && graph_resource(resource);
-        if (overview || graph) {
+        if ((overview || graph) && ghost_reset_ready(tag)) {
             const RefArray *events = (const RefArray *)(resource + 0x1a0);
             if (events->items && events->count <= events->capacity) {
                 if (overview && events->count >= 4 && entry == events->items + 3 &&

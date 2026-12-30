@@ -78,7 +78,7 @@ static void report(const char *status)
 }
 #endif
 
-static BYTE *supported_image(void)
+static const wchar_t *game_executable_path(void)
 {
     static wchar_t path[32768];
     DWORD length = GetModuleFileNameW(NULL, path, (DWORD)(sizeof path / sizeof *path));
@@ -87,6 +87,13 @@ static BYTE *supported_image(void)
     const wchar_t *name = wcsrchr(path, L'\\');
     if (lstrcmpiW(name ? name + 1 : path, L"HorizonForbiddenWest.exe"))
         return NULL;
+    return path;
+}
+
+static inline BYTE *supported_image(void)
+{
+    const wchar_t *path = game_executable_path();
+    if (!path) return NULL;
     if (!supported_game(path)) {
 #ifdef MOD_LOG_NAME
         report("Skipped: expected Steam 1.5.80.0 (original or legacy Untimed Arena Medals).");

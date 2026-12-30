@@ -6,9 +6,9 @@ Page: https://www.nexusmods.com/horizonforbiddenwest/mods/253
 Category: Miscellaneous
 Tags: Gameplay, Quality of Life
 Author: TwistedAnimator
-Version: 1.0.1
-Main file: Ghost Progression 1.0.1
-Upload archive: Ghost Progression-1.0.1.zip
+Version: 1.0.3
+Main file: Ghost Progression 1.0.3
+Upload archive: Ghost Progression-1.0.3.zip
 Nexus requirement: Native Loader by ewanhowell5195 (mod 223)
 File credits: MinHook by Tsuda Kageyu (https://github.com/TsudaKageyu/minhook/tree/v1.3.4)
 
@@ -18,7 +18,7 @@ Keep the short description already on the page.
 
 Main file description
 
-For Steam 1.5.80.0 with Native Loader 1.1. Install with Vortex or copy the plugins folder into the game folder.
+Requires Native Loader 1.1. Addresses the startup conflict with Ammo Swap. Install with Vortex or copy the plugins folder into the game folder.
 
 Main description (BBCode)
 
@@ -30,12 +30,18 @@ Already past level 60? You get the points for those levels too, so a level 70 ch
 
 [b]Changelog[/b]
 
+[u]1.0.3[/u]
+Fixed a conflict with [url=https://www.nexusmods.com/horizonforbiddenwest/mods/229]Ammo Swap[/url] that could prevent Ghost Levels from appearing in Skills. You can keep your existing save and leave Ammo Swap installed.
+
+[u]1.0.2[/u]
+Removed the exact game version check. Ghost Progression now checks the game functions it needs at startup. The log gives more detail if the mod can't start.
+
 [u]1.0.1[/u]
 Removed the line of text under the Ghost Levels title.
 
 [b]Controls[/b]
 
-Open the Notebook, go to Skills and choose "Ghost Levels" . Click the prompt with the mouse or press "V" or press the right stick on a controller. You can look through the upgrades before level 61.
+Open the Notebook and go to Skills. On the screen with all six skill trees, look for "Ghost Levels" at the bottom right. Click the prompt, press V or press the right stick on a controller. You can look through the upgrades before level 61.
 
 [b]Upgrades[/b]
 
@@ -62,11 +68,15 @@ Ghost Points are separate from your skill points, so the normal skill trees and 
 
 [b]Requirements and installation[/b]
 
-Horizon Forbidden West Complete Edition for Windows, Steam build 1.5.80.0. Install [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] once, with winmm.dll beside HorizonForbiddenWest.exe.
+Horizon Forbidden West Complete Edition for Windows. Install [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] once, with winmm.dll beside HorizonForbiddenWest.exe.
+
+Steam 1.5.80.0 is the reference build. Other builds may work if the game functions match, but are unverified.
 
 [b]Vortex[/b] - Close the game, install the main file, enable Ghost Progression and choose Deploy Mods. If upgrading, replace the previous version.
 
 [b]Manual[/b] - Copy the plugins folder from the ZIP into the folder containing HorizonForbiddenWest.exe.
+
+[b]Missing Ghost Levels?[/b] Open the Skills overview, then press Windows + R and enter %TEMP%\GhostProgression.log. Please include the latest log, your store and your game version in your post. If the file is missing or out of date, please mention that too.
 
 [b]Uninstall[/b]
 
@@ -79,9 +89,9 @@ Me, Codex and Claude Code
 [url=https://github.com/TsudaKageyu/minhook/tree/v1.3.4]MinHook[/url] by Tsuda Kageyu and contributors
 [url=https://github.com/ShadelessFox/odradek]Odradek[/url] by ShadelessFox and contributors
 
-Nexus changelog entry for 1.0.1
+Nexus changelog entry for 1.0.3
 
-Removed the line of text under the Ghost Levels title.
+Fixed a conflict with Ammo Swap that could prevent Ghost Levels from appearing in Skills. You can keep your existing save and leave Ammo Swap installed.
 
 Nexus AI disclosure
 

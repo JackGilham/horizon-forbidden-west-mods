@@ -1,5 +1,6 @@
 #include "Dialog.h"
 #include "Picker.h"
+#include <stdatomic.h>
 #include <string.h>
 
 typedef struct { int count, capacity; GhostObject *items; } TagArray;
@@ -17,6 +18,9 @@ static const BYTE close_id[16] = {
 };
 static struct { uintptr_t locator, slots[5]; } close_methods;
 static bool installed;
+enum { RESET_PENDING, RESET_BOUND, RESET_MISMATCH };
+static atomic_int reset_status;
+static atomic_bool mixed_layouts;
 static struct {
     Factory build;
     GhostObject (*make)(GhostObject);
@@ -79,10 +83,34 @@ static GhostObject make_close_action(void)
     return action;
 }
 
+bool ghost_reset_ready(GhostObject tag)
+{
+    /* Normally every Notebook shares the same layout. If two builds
+       disagree, use the owning page, including for older, still open tags. */
+    if (atomic_load(&mixed_layouts)) {
+        for (int depth = 0; tag && depth < 32; ++depth, tag = ghost_ref(tag, 0x30)) {
+            GhostObject resource = ghost_ref(tag, 0x50);
+            if (skills_page(resource)) return ghost_check_reset(resource, false);
+        }
+    }
+    /* During construction the parent link may not have been set yet. */
+    return atomic_load(&reset_status) == RESET_BOUND;
+}
+
 static GhostObject build_page(GhostObject resource, GhostObject owner)
 {
+    if (!ghost_active() || !skills_page(resource)) return native.build(resource, owner);
+
+    /* Building the stock page can register both the opener and the reset
+       prompt. Bind the confirmation before either can advertise refunds. */
+    int status = ghost_check_reset(resource, true) ? RESET_BOUND : RESET_MISMATCH;
+    int previous = atomic_exchange(&reset_status, status);
+    if (previous != RESET_PENDING && previous != status) atomic_store(&mixed_layouts, true);
+    if (previous != status)
+        ghost_menu_log(status == RESET_BOUND ? "\r\nBound the Reset Skills confirmation." :
+                       "\r\nReset Skills confirmation layout differs. Ghost Levels unavailable.");
     GhostObject page = native.build(resource, owner);
-    if (!page || !ghost_active() || !skills_page(resource) || picker_in_page(page)) return page;
+    if (!page || status != RESET_BOUND || picker_in_page(page)) return page;
     GhostObject close = make_close_action();
     if (!close) return page;
     GhostObject panel = ghost_picker_content(page, close);
