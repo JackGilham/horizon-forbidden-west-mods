@@ -52,7 +52,8 @@ def verify(archive_path):
         outfit_wheel = combined_wheel or title == "Outfit Wheel"
         # The combined release replaces the old wheel in place, including its INI.
         stem = "OutfitWheel" if outfit_wheel else title.replace(" ", "")
-        has_config = (weapon_ranges or outfit_wheel or title in ("Sharpshot Range", "Shieldwing Glide", "Climbing Assist", "Second Weapon Wheel", "Faster Crafting", "Fluid Melee Combat") or (title == "Extended Focus" and version_tuple >= (1, 1, 0))
+        crafting = title in ("Faster Crafting", "Better Crafting")
+        has_config = (weapon_ranges or outfit_wheel or crafting or title in ("Sharpshot Range", "Shieldwing Glide", "Climbing Assist", "Second Weapon Wheel", "Fluid Melee Combat") or (title == "Extended Focus" and version_tuple >= (1, 1, 0))
                       or (title == "Valor Surge Switcher" and version_tuple >= (0, 3, 0))
                       or (title == "Upgrade Shopping List" and version_tuple >= (1, 4, 0))
                       or (title == "Recover Detached Machine Parts" and version_tuple >= (1, 1, 0)))
@@ -213,7 +214,14 @@ def verify(archive_path):
                     "plugins/FluidMeleeCombat.dll", settings, "MinHook-LICENSE.txt",
                     "README.txt", "fomod/info.xml", "fomod/ModuleConfig.xml"])
                 defaults[title] = []
-            if title == "Faster Crafting":
+            if crafting:
+                if title == "Better Crafting":
+                    readme = archive.read("README.txt").decode("utf-8")
+                    assert readme.splitlines()[0] == f"{title} {version}"
+                    assert "playtest" not in readme.lower() and "Faster Crafting" not in readme
+                    assert sorted(archive.namelist()) == sorted([
+                        "plugins/BetterCrafting.dll", "plugins/BetterCrafting.ini", "MinHook-LICENSE.txt",
+                        "README.txt", "fomod/info.xml", "fomod/ModuleConfig.xml"])
                 ini = ConfigParser(interpolation=None)
                 ini.read_string(archive.read(settings).decode("ascii"))
                 sections = ["Ammo", "Tools"]
@@ -224,6 +232,10 @@ def verify(archive_path):
                 for section in ini.sections():
                     assert ini[section].getfloat("SpeedMultiplier") == 2.0
                     assert ini[section]["CraftToLimit"] == "On"
+                if title == "Better Crafting" and version_tuple >= (1, 0, 2):
+                    assert ini["Ammo"]["UseStash"] == ini["Workbench"]["UseStash"] == "1"
+                    assert "UseStash" not in ini["Tools"]
+                    assert "UseStash=0" in readme and "UseStash=1" in readme
                 defaults[title] = []
             if title == "Second Weapon Wheel":
                 settings_ini = ConfigParser(interpolation=None)

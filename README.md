@@ -5,6 +5,7 @@ Each mod has its own installation and configuration instructions.
 
 | Mod | Instructions |
 | --- | --- |
+| Better Crafting | [Crafting and configuration](mods/BetterCrafting/README.txt) |
 | Climbing Assist | [README](mods/ClimbingAssist/README.txt) |
 | Extended Focus | [README](mods/ExtendedFocus/README.txt) |
 | Fluid Melee Combat (playtest) | [Controls, presets and testing](mods/FluidMeleeCombat/README.txt) |
@@ -47,6 +48,7 @@ Framework reference assembly directory to `native/package.py`.
 
 The following mods use MinHook and include `MinHook-LICENSE.txt` in their ZIPs.
 
+- Better Crafting
 - Climbing Assist
 - Extended Focus
 - Fluid Melee Combat

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent
 MODS = {
     "UntimedHuntingGrounds": "Untimed Hunting Ground Stripes",
     "SmartStashRestock": "Smart Stash Restock",
-    "FasterCrafting": "Faster Crafting",
+    "BetterCrafting": "Better Crafting",
     "FluidMeleeCombat": "Fluid Melee Combat",
     "RecoverDetachedMachineParts": "Recover Detached Machine Parts",
     "UpgradeShoppingList": "Upgrade Shopping List",
@@ -36,9 +36,8 @@ RELEASES = {"UntimedHuntingGrounds": "1.0.0", "RecoverDetachedMachineParts": "1.
             "SharpshotRange": "2.1.1", "ExtendedFocus": "1.8.2",
             "ClimbingAssist": "1.0.0", "WeaponTechniquesPerAmmoType": "1.0.0",
             "OutfitWheel": "1.2.2", "SecondWeaponWheel": "1.1.3",
-            "GhostProgression": "1.0.1"}
+            "GhostProgression": "1.0.1", "BetterCrafting": "1.0.2"}
 PLAYTEST_VERSIONS = {"CliffRoutePrototype": "0.2.2",
-                     "FasterCrafting": "0.1.1",
                      "FluidMeleeCombat": "0.17.1",
                      "ValorSurgeSwitcher": "0.5.2",
                      "PurgewaterSnapmaw": "0.2.7", "ShieldwingGlide": "1.2.0"}
@@ -89,7 +88,7 @@ def main():
             filename.parent.mkdir(exist_ok=True)
             flags = [zig, "cc", "-target", "x86_64-windows-gnu", "-std=c11", "-Os",
                      "-shared", "-s", "-Wall", "-Wextra", "-Werror"]
-            dependency = name in {"SmartStashRestock", "FasterCrafting", "FluidMeleeCombat", "RecoverDetachedMachineParts", "DualSubtitles",
+            dependency = name in {"SmartStashRestock", "BetterCrafting", "FluidMeleeCombat", "RecoverDetachedMachineParts", "DualSubtitles",
                                   "UpgradeShoppingList", "ExtendedFocus", "ClimbingAssist", "SharpshotRange",
                                   "WeaponTechniquesPerAmmoType", "CliffRoutePrototype", "ValorSurgeSwitcher",
                                   "OutfitWheel", "SecondWeaponWheel", "GhostProgression", "PurgewaterSnapmaw", "MachineLab"}

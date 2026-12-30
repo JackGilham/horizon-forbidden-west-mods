@@ -1,0 +1,87 @@
+Nexus upload fields
+
+Game: Horizon Forbidden West
+Mod name: Better Crafting
+Category: Miscellaneous
+Tags: Gameplay, Quality of Life
+Author: TwistedAnimator
+Language: English
+Version: 1.0.2
+Main file: Better Crafting 1.0.2
+Upload archive: Better Crafting-1.0.2.zip
+File category: Main files
+Primary file: Yes
+Mod manager download: Enabled
+Nexus requirement: Native Loader by ewanhowell5195 (mod 223)
+https://www.nexusmods.com/horizonforbiddenwest/mods/223
+
+Short description
+
+Craft ammo, potions and traps twice as fast and fill your pouch in one go. Pulls ammo directly from your stash before crafting any more, wherever you are. Configurable via the included ini.
+
+Main file description
+
+For Steam 1.5.80.0. Requires Native Loader. Install with Vortex or copy the plugins folder into your game folder. Includes BetterCrafting.ini.
+
+Main description (BBCode)
+
+[b]Better Crafting[/b]
+
+Ever run out of arrows mid-fight knowing you've got hundreds of them sat in your stash?
+
+Open the weapon wheel, select the ammo you want and hold the usual craft button. It'll pull what it can from your stash first, then craft whatever you're short of. If you've got enough in your stash you won't use any materials. You can still restock this way even if you can't afford to craft a single batch.
+
+You'll get a notification showing how much ammo came from your stash, separate from any you've just crafted.
+
+This works for all craftable ammo, including Shredders, Ropecaster ropes and canister harpoons.
+
+[b]Crafting[/b]
+
+By default you can craft ammo, potions and traps twice as fast and fill your pouch in one go. This also works at the workbench and you still get your usual workbench discounts. Only ammo is pulled from your stash.
+
+E.g. if you've got room for 7 arrows, 3 in your stash and you craft 5 at a time, it'll take the 3 from your stash, craft 5 and put the spare one back in your stash.
+
+[b]The cost shown in game is for one batch.[/b] If you need 3 batches to fill your pouch you'll use 3 lots of materials.
+
+[b]Configuration[/b]
+
+Edit [b]plugins\BetterCrafting.ini[/b] and restart the game. You can configure [b]Ammo[/b] (weapon wheel), [b]Tools[/b] (potions and traps in the quick-use menu) and [b]Workbench[/b] separately.
+
+[b]SpeedMultiplier=2.0[/b] halves the crafting time. Set it to 1.0 for normal speed.
+[b]CraftToLimit=On[/b] fills your pouch in one go. Set it to Off to craft one batch at a time without pulling ammo from your stash.
+[b]UseStash=1[/b] takes stored ammo first when CraftToLimit is On. Set it to 0 to fill your pouch by crafting alone. You can change it separately under Ammo and Workbench.
+[b]Enabled=On[/b] applies the workbench settings. Set it to Off to leave workbench crafting alone.
+
+If you want to fill your quiver in one go but only craft one potion at a time, set CraftToLimit=Off under Tools and leave Ammo as it is.
+
+[b]Requirements and installation[/b]
+
+Horizon Forbidden West Complete Edition on Steam, build 1.5.80.0. Install [url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] with winmm.dll next to HorizonForbiddenWest.exe.
+
+If you used Faster Crafting, disable it in Vortex or remove plugins\FasterCrafting.dll before installing Better Crafting.
+
+[b]Vortex[/b] - Close the game, install the ZIP, enable Better Crafting and deploy.
+[b]Manual[/b] - Close the game and copy the plugins folder from the ZIP into the folder containing HorizonForbiddenWest.exe.
+
+[b]Uninstall[/b]
+
+Close the game, disable Better Crafting in Vortex and deploy. For a manual install, remove BetterCrafting.dll and BetterCrafting.ini from the plugins folder.
+
+[b]Credits[/b]
+
+Me and Codex
+[url=https://www.nexusmods.com/horizonforbiddenwest/mods/223]Native Loader[/url] by ewanhowell5195
+[url=https://github.com/TsudaKageyu/minhook/tree/v1.3.4]MinHook[/url] by Tsuda Kageyu and contributors
+[url=https://github.com/ShadelessFox/odradek]Odradek[/url] by ShadelessFox and contributors
+
+Nexus changelog entry for 1.0.2
+
+Added separate UseStash settings for the weapon wheel and workbench. You can now fill your pouch in one go without taking ammo from your stash.
+
+Nexus changelog entry for 1.0.1
+
+First release. Configurable crafting speed and full pouch crafting for ammo, potions and traps. Ammo is taken from your stash first and a notification shows how much you received.
+
+AI disclosure
+
+Codex wrote the plug-in, tests and mod description based on my requirements.
